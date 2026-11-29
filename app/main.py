@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from app.api.routes import router as api_router
 from app.channels.messenger import router as messenger_router
 from app.channels.telegram import router as telegram_router
+from app.channels.web import router as web_router
 from app.channels.zalo import router as zalo_router
 from app.core import alert
 from app.core import queue
@@ -95,6 +96,7 @@ def create_app() -> FastAPI:
     application.include_router(telegram_router)
     application.include_router(zalo_router)
     application.include_router(messenger_router)
+    application.include_router(web_router)
     application.include_router(api_router)
 
     @application.middleware("http")

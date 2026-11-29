@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nexus AI — Trợ lý local</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --panel: #ffffff; --border: #e2e4e8;
+    --me: #2563eb; --bot: #f0f1f4; --text: #1f2329; --muted: #7a808a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg); color: var(--text);
+    display: flex; flex-direction: column; height: 100vh;
+  }
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 12px 16px; display: flex; align-items: center; gap: 8px;
+  }
+  header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+  #conn {
+    margin-left: auto; font-size: 12px; color: var(--muted);
+    display: flex; align-items: center; gap: 5px;
+  }
+  #conn::before {
+    content: ""; width: 8px; height: 8px; border-radius: 50%;
+    background: #d1d5db;
+  }
+  #conn.on::before { background: #22c55e; }
+  #messages {
+    flex: 1; overflow-y: auto; padding: 16px; max-width: 820px;
+    width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 10px;
+  }
+  .msg {
+    max-width: 72%; padding: 9px 13px; border-radius: 14px;
+    white-space: pre-wrap; word-break: break-word; line-height: 1.45;
+    font-size: 14px; animation: pop .15s ease-out;
+  }
+  .msg.user { align-self: flex-end; background: var(--me); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot  { align-self: flex-start; background: var(--bot); border-bottom-left-radius: 4px; }
+  .msg.note {
+    align-self: center; background: #fff7ed; border: 1px solid #fed7aa;
+    color: #9a3412; font-size: 13px; max-width: 90%;
+  }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px); } }
+  .typing { align-self: flex-start; color: var(--muted); font-size: 13px; font-style: italic; }
+  form {
+    background: var(--panel); border-top: 1px solid var(--border);
+    padding: 12px 16px; display: flex; gap: 10px; max-width: 820px;
+    width: 100%; margin: 0 auto;
+  }
+  input {
+    flex: 1; padding: 11px 14px; border: 1px solid var(--border);
+    border-radius: 10px; font-size: 14px; outline: none; background: var(--bg);
+  }
+  input:focus { border-color: var(--me); background: #fff; }
+  button {
+    padding: 0 20px; border: 0; border-radius: 10px; background: var(--me);
+    color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 Nexus AI — Trợ lý local</h1>
+  <span id="conn">đang kết nối…</span>
+</header>
+
+<div id="messages"></div>
+
+<form id="form" autocomplete="off">
+  <input id="input" placeholder="Nhắn cho trợ lý…" maxlength="4000" required>
+  <button id="send" type="submit">Gửi</button>
+</form>
+
+<script>
+const messagesEl = document.getElementById("messages");
+const form = document.getElementById("form");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+const conn = document.getElementById("conn");
+let typingEl = null;
+
+function addMsg(cls, text) {
+  const div = document.createElement("div");
+  div.className = "msg " + cls;
+  div.textContent = text;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  return div;
+}
+
+function showTyping() {
+  if (typingEl) return;
+  typingEl = document.createElement("div");
+  typingEl.className = "typing";
+  typingEl.textContent = "Trợ lý đang soạn…";
+  messagesEl.appendChild(typingEl);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function hideTyping() {
+  if (typingEl) { typingEl.remove(); typingEl = null; }
+}
+
+// ── Tải lịch sử khi mở trang ──
+async function loadHistory() {
+  try {
+    const res = await fetch("/chat/history");
+    if (!res.ok) return;
+    const data = await res.json();
+    for (const m of data.messages) addMsg(m.role === "user" ? "user" : "bot", m.content);
+  } catch (e) { /* server chưa sẵn sàng — bỏ qua */ }
+}
+
+// ── Gửi tin ──
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  addMsg("user", text);
+  showTyping();
+  sendBtn.disabled = true;
+  try {
+    const res = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    if (!res.ok) {
+      hideTyping();
+      const err = await res.json().catch(() => ({}));
+      addMsg("note", err.detail || ("Lỗi " + res.status));
+    }
+  } catch (err) {
+    hideTyping();
+    addMsg("note", "Không kết nối được máy chủ.");
+  } finally {
+    sendBtn.disabled = false;
+    input.focus();
+  }
+});
+
+// ── SSE: nhận reply + lời nhắc chủ động ──
+function connect() {
+  const es = new EventSource("/chat/stream");
+  es.onopen = () => { conn.textContent = "đã kết nối"; conn.classList.add("on"); };
+  es.onmessage = (e) => {
+    hideTyping();
+    try {
+      const data = JSON.parse(e.data);
+      if (data.text) addMsg("bot", data.text);
+    } catch (_) { /* ignore */ }
+  };
+  es.onerror = () => {
+    conn.textContent = "mất kết nối — đang thử lại…";
+    conn.classList.remove("on");
+    // EventSource tự reconnect; ẩn "typing" vì không chắc reply còn đến
+    hideTyping();
+  };
+}
+
+loadHistory();
+connect();
+input.focus();
+</script>
+</body>
+</html>

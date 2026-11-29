@@ -35,7 +35,10 @@ async def send_text(channel: str, user_id: str, text: str, proactive: bool = Fal
     proactive=True dành cho gửi chủ động (lời nhắc): Messenger dùng MESSAGE_TAG,
     các kênh khác bỏ qua cờ này.
     """
-    if channel == "telegram":
+    if channel == "web":
+        from app.channels import web
+        await web.send_text(user_id, text, proactive=proactive)
+    elif channel == "telegram":
         from app.channels import telegram
         await telegram.send_text(user_id, text)
     elif channel == "zalo":
