@@ -4,7 +4,7 @@ Chạy:  .venv/bin/python -m scripts.e2e_live   (cwd = root dự án)
 
 - Dùng DATABASE_URL trong .env (DB dev, KHÔNG phải nexus_ai_test) — tự dọn sạch
   user e2e-live ở cuối (thứ tự FK tường minh, không phụ thuộc CASCADE).
-- Gọi handle_message TRỰC TIẾP (không webhook/kênh) → không gửi tin ra Telegram.
+- Gọi handle_message TRỰC TIẾP (không qua queue/web) → không push lên SSE hub.
   Đường gửi kênh (send_text) đã được test unit/mock bao phủ — không cần live.
 - Thoát 0 khi toàn bộ pass; 1 khi quota 429 / thiếu key / assert thất bại.
 """
@@ -34,7 +34,7 @@ from app.database.repository import MemoryRepository
 from app.memory import extractor
 
 FALLBACK_REPLY = "Xin lỗi, mình chưa xử lý được yêu cầu lần này."
-CHANNEL = "telegram"
+CHANNEL = "web"
 CHANNEL_USER_ID = "e2e-live"
 
 MEMORY_PROMPT = "Hãy ghi nhớ: tôi thích cà phê vào buổi sáng"

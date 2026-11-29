@@ -16,7 +16,7 @@ def _clean_queue():
 
 
 def _msg(text: str = "xin chào", user_id: str = "u1") -> IncomingMessage:
-    return IncomingMessage(channel="telegram", user_id=user_id, username=None, text=text)
+    return IncomingMessage(channel="web", user_id=user_id, username=None, text=text)
 
 
 def _run_worker_until_idle():
@@ -44,10 +44,10 @@ def test_enqueue_and_worker_processes(monkeypatch):
 
     handle.assert_awaited_once()
     incoming = handle.await_args.args[0]
-    assert incoming.channel == "telegram"
+    assert incoming.channel == "web"
     assert incoming.user_id == "u1"
     assert incoming.text == "xin chào"
-    send.assert_awaited_once_with("telegram", "u1", "ok")
+    send.assert_awaited_once_with("web", "u1", "ok")
 
 
 def test_fifo_order(monkeypatch):
@@ -78,7 +78,7 @@ def test_handle_failure_retries_then_succeeds(monkeypatch):
     _run_worker_until_idle()
 
     assert handle.await_count == 3
-    send.assert_awaited_once_with("telegram", "u1", "ok")
+    send.assert_awaited_once_with("web", "u1", "ok")
     assert len(job_queue._dead_letters) == 0
 
 
@@ -174,7 +174,7 @@ def test_worker_task_done_on_failure(monkeypatch):
 def test_reset_for_tests_clears_state():
     job_queue.enqueue(_msg())
     job_queue._dead_letters.append(
-        job_queue.DeadLetter("telegram", "u1", "x", "handle", 3, "err", None)
+        job_queue.DeadLetter("web", "u1", "x", "handle", 3, "err", None)
     )
     job_queue._reset_for_tests()
     assert job_queue._queue.qsize() == 0

@@ -198,12 +198,12 @@ def test_handle_message_persists_and_replies(db_run, monkeypatch):
 
         from app.database.models import Message, User
 
-        message = SimpleNamespace(channel="telegram", user_id="u1", username="tester", text="xin chào bạn")
+        message = SimpleNamespace(channel="web", user_id="u1", username="tester", text="xin chào bạn")
         reply = await handler.handle_message(message, session)
         assert reply == "Xin chào!"
 
         user = (
-            await session.execute(select(User).where(User.channel == "telegram", User.channel_user_id == "u1"))
+            await session.execute(select(User).where(User.channel == "web", User.channel_user_id == "u1"))
         ).scalar_one()
         assert user is not None
         messages = (await session.execute(select(Message).order_by(Message.id))).scalars().all()
@@ -228,12 +228,12 @@ def test_handle_message_tool_round(db_run, monkeypatch):
         from app.database.models import User
         from app.database.repository import UserRepository
 
-        message = SimpleNamespace(channel="telegram", user_id="u1", username=None, text="tôi sống ở hà nội")
+        message = SimpleNamespace(channel="web", user_id="u1", username=None, text="tôi sống ở hà nội")
         reply = await handler.handle_message(message, session)
         assert reply == "Đã lưu."
 
         user = (
-            await session.execute(select(User).where(User.channel == "telegram", User.channel_user_id == "u1"))
+            await session.execute(select(User).where(User.channel == "web", User.channel_user_id == "u1"))
         ).scalar_one()
         prefs = await UserRepository(session).get_preferences(user.id)
         assert prefs.get("city") == "HN"
@@ -257,10 +257,10 @@ def test_handle_message_uses_preferences_in_prompt(db_run, monkeypatch):
     monkeypatch.setattr(handler.extractor, "spawn", MagicMock())
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1", "tester")
+        user = await UserRepository(session).get_or_create("web", "u1", "tester")
         await UserRepository(session).set_preference(user.id, "city", "Hà Nội")
 
-        message = SimpleNamespace(channel="telegram", user_id="u1", username=None, text="hôm nay thế nào")
+        message = SimpleNamespace(channel="web", user_id="u1", username=None, text="hôm nay thế nào")
         await handler.handle_message(message, session)
         assert captured.get("city") == "Hà Nội"
 

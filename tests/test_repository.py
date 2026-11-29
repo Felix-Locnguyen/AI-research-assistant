@@ -18,8 +18,8 @@ PAST = NOW - timedelta(days=1)
 
 
 async def _two_users(session):
-    a = await UserRepository(session).get_or_create("telegram", "ua", "user_a")
-    b = await UserRepository(session).get_or_create("telegram", "ub", "user_b")
+    a = await UserRepository(session).get_or_create("web", "ua", "user_a")
+    b = await UserRepository(session).get_or_create("web", "ub", "user_b")
     return a, b
 
 
@@ -28,13 +28,13 @@ async def _two_users(session):
 @pytest.mark.db
 def test_user_get_or_create_idempotent(db_run):
     async def scenario(session):
-        u1 = await UserRepository(session).get_or_create("telegram", "u1", "tester")
-        u2 = await UserRepository(session).get_or_create("telegram", "u1", "khác")
+        u1 = await UserRepository(session).get_or_create("web", "u1", "tester")
+        u2 = await UserRepository(session).get_or_create("web", "u1", "khác")
         assert u1.id == u2.id
         # kênh khác → row khác
-        u3 = await UserRepository(session).get_or_create("zalo", "u1")
+        u3 = await UserRepository(session).get_or_create("other", "u1")
         assert u3.id != u1.id
-        assert u3.channel == "zalo"
+        assert u3.channel == "other"
 
     db_run(scenario)
 
@@ -50,7 +50,7 @@ def test_user_get_returns_none_missing(db_run):
 @pytest.mark.db
 def test_preferences_set_and_get(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = UserRepository(session)
         await repo.set_preference(user.id, "city", "HN")
         await repo.set_preference(user.id, "lang", "vi")
@@ -70,7 +70,7 @@ def test_preferences_set_and_get(db_run):
 @pytest.mark.db
 def test_conversation_get_or_create_reuses_latest(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = ConversationRepository(session)
         c1 = await repo.get_or_create(user.id)
         c2 = await repo.get_or_create(user.id)
@@ -82,7 +82,7 @@ def test_conversation_get_or_create_reuses_latest(db_run):
 @pytest.mark.db
 def test_conversation_recent_messages_order_and_limit(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = ConversationRepository(session)
         conv = await repo.get_or_create(user.id)
         for i in range(5):
@@ -104,7 +104,7 @@ def test_conversation_recent_messages_order_and_limit(db_run):
 @pytest.mark.db
 def test_memory_add_strips_and_truncates(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = MemoryRepository(session)
         memory = await repo.add(user.id, "  " + "a" * 600)
         assert memory.content == "a" * 500
@@ -115,7 +115,7 @@ def test_memory_add_strips_and_truncates(db_run):
 @pytest.mark.db
 def test_memory_add_empty_raises(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         with pytest.raises(ValueError, match="rỗng"):
             await MemoryRepository(session).add(user.id, "   ")
 
@@ -125,7 +125,7 @@ def test_memory_add_empty_raises(db_run):
 @pytest.mark.db
 def test_memory_add_dedupe_same_content(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = MemoryRepository(session)
         m1 = await repo.add(user.id, "thích cà phê mỗi sáng")
         m2 = await repo.add(user.id, "thích cà phê mỗi sáng")  # trùng → trả lại row cũ
@@ -148,7 +148,7 @@ def test_memory_add_dedupe_same_content(db_run):
 @pytest.mark.db
 def test_memory_update_missing_raises(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         with pytest.raises(ValueError, match="Không tìm thấy ký ức"):
             await MemoryRepository(session).update(user.id, 999, "nội dung mới")
 
@@ -158,7 +158,7 @@ def test_memory_update_missing_raises(db_run):
 @pytest.mark.db
 def test_memory_update_sets_content_and_expiry(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = MemoryRepository(session)
         m = await repo.add(user.id, "nội dung cũ")
         updated = await repo.update(user.id, m.id, "  nội dung mới  ", FUTURE)
@@ -174,7 +174,7 @@ def test_memory_update_sets_content_and_expiry(db_run):
 @pytest.mark.db
 def test_memory_delete_true_false(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = MemoryRepository(session)
         m = await repo.add(user.id, "sẽ bị xóa")
         assert await repo.delete(user.id, m.id) is True
@@ -187,7 +187,7 @@ def test_memory_delete_true_false(db_run):
 @pytest.mark.db
 def test_memory_list_active_hides_expired(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = MemoryRepository(session)
         keep_none = await repo.add(user.id, "không có hạn")
         keep_future = await repo.add(user.id, "hạn còn xa", FUTURE)
@@ -210,7 +210,7 @@ def test_memory_list_active_hides_expired(db_run):
 @pytest.mark.db
 def test_memory_cleanup_expired_count(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = MemoryRepository(session)
         await repo.add(user.id, "hết hạn một", PAST)
         await repo.add(user.id, "hết hạn hai", PAST)
@@ -229,7 +229,7 @@ def test_memory_cleanup_expired_count(db_run):
 @pytest.mark.db
 def test_article_add_url_dedupe(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = ArticleRepository(session)
         a1 = await repo.add(title="Bài A", url="https://ex.com/a", user_id=user.id)
         a2 = await repo.add(title="Bài A khác tiêu đề", url="https://ex.com/a", user_id=user.id)
@@ -263,7 +263,7 @@ def test_article_set_summary_and_recent_for_user(db_run):
 @pytest.mark.db
 def test_reminder_add_get_update_delete(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = ReminderRepository(session)
         r = await repo.add(user.id, "họp", FUTURE)
         fetched = await repo.get(user.id, r.id)
@@ -288,7 +288,7 @@ def test_reminder_add_get_update_delete(db_run):
 @pytest.mark.db
 def test_reminder_list_for_user_excludes_done(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = ReminderRepository(session)
         later = await repo.add(user.id, "sau", FUTURE + timedelta(days=1))
         first = await repo.add(user.id, "trước", FUTURE)
@@ -306,7 +306,7 @@ def test_reminder_list_for_user_excludes_done(db_run):
 @pytest.mark.db
 def test_reminder_list_due_filters_by_now(db_run):
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         repo = ReminderRepository(session)
         due_past = await repo.add(user.id, "đã đến hạn", PAST)
         await repo.add(user.id, "chưa đến", FUTURE)

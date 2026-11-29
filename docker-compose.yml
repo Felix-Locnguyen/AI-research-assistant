@@ -3,7 +3,7 @@ services:
     build: .
     restart: unless-stopped
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"   # localhost-only — web chat không auth, không expose ra LAN
     env_file: .env
     environment:
       # env var THẮNG env_file trong pydantic-settings → trỏ host "db" trong network compose
@@ -42,21 +42,5 @@ services:
       retries: 10
     logging: *default-logging
 
-  proxy:
-    image: caddy:2-alpine
-    restart: unless-stopped
-    profiles: ["proxy"]
-    ports:
-      - "80:80"
-      - "443:443"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-    depends_on:
-      app:
-        condition: service_started
-    logging: *default-logging
-
 volumes:
   pgdata:
-  caddy_data:

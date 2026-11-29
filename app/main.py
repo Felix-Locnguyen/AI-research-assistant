@@ -10,10 +10,7 @@ from app.core.config import settings
 from contextlib import asynccontextmanager
 
 from app.api.routes import router as api_router
-from app.channels.messenger import router as messenger_router
-from app.channels.telegram import router as telegram_router
 from app.channels.web import router as web_router
-from app.channels.zalo import router as zalo_router
 from app.core import alert
 from app.core import queue
 from app.database.connection import SessionLocal, init_db
@@ -58,26 +55,8 @@ async def _db_ok() -> bool:
         return False
 
 
-def _warn_missing_production_secrets() -> None:
-    """Hardening: ENV=production mà thiếu webhook secret → log tiếng Việt (không chặn boot)."""
-    if settings.env != "production":
-        return
-    required = {
-        "TELEGRAM_WEBHOOK_SECRET": settings.telegram_webhook_secret,
-        "ZALO_WEBHOOK_SECRET": settings.zalo_webhook_secret,
-        "MESSENGER_APP_SECRET": settings.messenger_app_secret,
-    }
-    missing = [name for name, value in required.items() if not value]
-    if missing:
-        logger.warning(
-            "ENV=production nhưng thiếu webhook secret: %s — webhook đang bỏ qua xác thực chữ ký (dev mode)",
-            ", ".join(missing),
-        )
-
-
 @asynccontextmanager
 async def lifespan(application: FastAPI):
-    _warn_missing_production_secrets()
     await init_db()          # tạo bảng khi app khởi động (T15: bỏ Alembic, dùng create_all)
     await _cleanup_expired()
     cleanup_task = asyncio.create_task(_cleanup_loop())      # T36: dọn ký ức hết hạn định kỳ
@@ -93,9 +72,6 @@ async def lifespan(application: FastAPI):
 
 def create_app() -> FastAPI:
     application = FastAPI(title=settings.app_name, lifespan=lifespan)
-    application.include_router(telegram_router)
-    application.include_router(zalo_router)
-    application.include_router(messenger_router)
     application.include_router(web_router)
     application.include_router(api_router)
 

@@ -91,7 +91,7 @@ def test_create_reminder_success(db_run):
     from app.database.repository import UserRepository
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
         reminder = await service.create_reminder(session, user.id, "họp sprint", future, "none")
         assert reminder.id is not None
@@ -107,7 +107,7 @@ def test_create_reminder_empty_text(db_run):
     from app.database.repository import UserRepository
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
         with pytest.raises(ValueError, match="rỗng"):
             await service.create_reminder(session, user.id, "   ", future)
@@ -120,7 +120,7 @@ def test_create_reminder_bad_repeat(db_run):
     from app.database.repository import UserRepository
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         future = (datetime.now(UTC) + timedelta(days=1)).isoformat()
         with pytest.raises(ValueError, match="Kiểu lặp"):
             await service.create_reminder(session, user.id, "họp", future, "yearly")
@@ -133,7 +133,7 @@ def test_create_reminder_past_time(db_run):
     from app.database.repository import UserRepository
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         with pytest.raises(ValueError, match="tương lai"):
             await service.create_reminder(session, user.id, "họp", "2020-01-01T08:00:00")
 
@@ -145,7 +145,7 @@ def test_user_tz_invalid_falls_back(db_run):
     from app.database.repository import UserRepository
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         # chưa set → mặc định VN
         assert (await service.user_tz(session, user.id)).key == "Asia/Ho_Chi_Minh"
 
@@ -163,7 +163,7 @@ def test_mark_fired_none_sets_done(db_run):
     from app.database.repository import ReminderRepository, UserRepository
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         reminder = await ReminderRepository(session).add(user.id, "việc", datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1))
         await service.mark_fired(session, reminder)
         assert reminder.is_done is True
@@ -176,7 +176,7 @@ def test_mark_fired_daily_rolls_forward(db_run):
     from app.database.repository import ReminderRepository, UserRepository
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         past = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=1)
         reminder = await ReminderRepository(session).add(user.id, "việc", past, "daily")
         await service.mark_fired(session, reminder)
@@ -196,7 +196,7 @@ def test_scheduler_run_once_sends_and_marks(db_run, monkeypatch):
     monkeypatch.setattr(scheduler.notifier, "notify", notify)
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         due = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5)
         reminder = await ReminderRepository(session).add(user.id, "đến hạn", due)
         user_id, reminder_id = user.id, reminder.id  # capture trước khi expire
@@ -220,7 +220,7 @@ def test_scheduler_run_once_skips_failed_send(db_run, monkeypatch):
     monkeypatch.setattr(scheduler.notifier, "notify", notify)
 
     async def scenario(session):
-        user = await UserRepository(session).get_or_create("telegram", "u1")
+        user = await UserRepository(session).get_or_create("web", "u1")
         due = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=5)
         reminder = await ReminderRepository(session).add(user.id, "đến hạn", due)
         user_id, reminder_id = user.id, reminder.id

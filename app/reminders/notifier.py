@@ -36,7 +36,7 @@ async def notify(session, user_id: int, reminder: Reminder) -> bool:
     tz = await service.user_tz(session, user_id)
     text = _message(reminder, tz)
 
-    # Zalo ngoài cửa sổ 48h CS bị từ chối → tick sau scheduler thử lại
+    # Kênh web push qua SSE — nếu lỗi thì tick sau scheduler thử lại
     try:
         await send_text(user.channel, user.channel_user_id, text, proactive=True)
         return True

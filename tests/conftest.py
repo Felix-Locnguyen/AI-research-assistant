@@ -1,6 +1,3 @@
-import hashlib
-import hmac
-import json
 import os
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -56,24 +53,6 @@ _TEST_ENGINE = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
 _TEST_SESSION = async_sessionmaker(_TEST_ENGINE, expire_on_commit=False)
 connection.engine = _TEST_ENGINE        # init_db()/get_session() lookup global lúc gọi
 connection.SessionLocal = _TEST_SESSION  # các module import SAU conftest sẽ lấy bản này
-
-
-class FakeRequest:
-    """Request giả để gọi thẳng endpoint webhook (không cần TestClient/DB)."""
-
-    def __init__(self, body: bytes, headers: dict | None = None) -> None:
-        self._body = body
-        self.headers = headers or {}
-
-    async def body(self) -> bytes:
-        return self._body
-
-    async def json(self) -> dict:
-        return json.loads(self._body)
-
-
-def make_sig(body: bytes, secret: str) -> str:
-    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
 
 
 @pytest.fixture

@@ -9,11 +9,11 @@ class Base(DeclarativeBase):
 
 
 class User(Base):
-    __tablename__ = "users"  # Người dùng trên các kênh chat (Telegram, Zalo, Messenger...)
+    __tablename__ = "users"  # Người dùng (kênh web local — một user cố định)
     __table_args__ = (UniqueConstraint("channel", "channel_user_id"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    channel: Mapped[str] = mapped_column(String(20))  # telegram / zalo / messenger
+    channel: Mapped[str] = mapped_column(String(20))  # web
     channel_user_id: Mapped[str] = mapped_column(String(64))  # id do kênh cấp
     username: Mapped[str | None] = mapped_column(String(64))
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())

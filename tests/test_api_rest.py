@@ -50,8 +50,8 @@ def seeded_db(_db_ready):
 
         async with _TEST_SESSION() as session:
             users = UserRepository(session)
-            u1 = await users.get_or_create("telegram", "u1", "alice")
-            u2 = await users.get_or_create("telegram", "u2", "bob")
+            u1 = await users.get_or_create("web", "u1", "alice")
+            u2 = await users.get_or_create("web", "u2", "bob")
             await users.set_preference(u1.id, "timezone", "Asia/Ho_Chi_Minh")
             crepo = ConversationRepository(session)
             conv = await crepo.get_or_create(u1.id)

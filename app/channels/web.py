@@ -15,7 +15,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -90,7 +90,8 @@ async def chat(message: ChatIn) -> dict:
         enqueue(incoming)
     except QueueFullError:
         raise HTTPException(status_code=503, detail="Hàng đợi tin nhắn đầy, thử lại sau")
-    return {"status": "queued"}
+    # 202: đã nhận vào queue — reply sẽ tới qua SSE (/chat/stream)
+    return JSONResponse(status_code=202, content={"status": "queued"})
 
 
 @router.get("/chat/stream")

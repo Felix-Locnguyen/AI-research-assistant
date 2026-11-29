@@ -103,7 +103,7 @@ async def _handle_phase(message: IncomingMessage) -> str:
 
 async def _send_phase(message: IncomingMessage, reply: str) -> None:
     async def op() -> None:
-        # proactive=False (mặc định) → Messenger dùng RESPONSE cho trả lời
+        # proactive=False (mặc định) — kênh web luôn push reply qua SSE hub
         await send_text(message.channel, message.user_id, reply)
 
     await _retry("send", message, op)
