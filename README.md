@@ -1,14 +1,15 @@
-# Nexus AI — Trợ lý AI cá nhân đa kênh
+# Nexus AI — Trợ lý AI cá nhân (web local)
 
-Trợ lý AI cá nhân chạy qua webhook **Telegram / Zalo / Messenger**: hội thoại có bộ nhớ dài hạn,
-nghiên cứu thông tin trên Internet, lời nhắc chủ động qua chat, xử lý nền qua hàng đợi in-process.
+Trợ lý AI cá nhân giao tiếp qua **trang chat local** (máy này): hội thoại có bộ nhớ dài hạn,
+nghiên cứu thông tin trên Internet, lời nhắc chủ động push qua SSE, xử lý nền qua hàng đợi in-process.
 
 **Quickstart (Docker Compose — khuyến nghị):**
 
 ```bash
-cp .env.example .env          # điền TELEGRAM_BOT_TOKEN, GEMINI_API_KEY (xem bảng bên dưới)
+cp .env.example .env          # điền GEMINI_API_KEY (xem bảng bên dưới)
 docker compose up -d --build
 curl localhost:8000/health    # {"status":"ok","db":"ok",...}
+# mở trang chat: http://localhost:8000
 ```
 
 ## Stack
@@ -29,11 +30,12 @@ AI-assistant/
 │   │   ├── routes.py
 │   │   └── schemas.py
 │   │
-│   ├── channels/               # transport 3 kênh + dispatcher outbound
-│   │   ├── base.py             # IncomingMessage, send_text(), xác thực chữ ký
-│   │   ├── telegram.py
-│   │   ├── zalo.py
-│   │   └── messenger.py
+│   ├── channels/               # kênh web local + dispatcher outbound
+│   │   ├── base.py             # IncomingMessage, send_text()
+│   │   └── web.py              # POST /chat, SSE /chat/stream, /chat/history, hub
+│   │
+│   ├── static/
+│   │   └── index.html          # trang chat (1 file, inline CSS/JS, không build)
 │   │
 │   ├── conversation/
 │   │   ├── handler.py          # điều phối 1 lượt hội thoại
@@ -56,13 +58,11 @@ AI-assistant/
 │       └── alert.py            # ALERT_WEBHOOK_URL (T69)
 │
 ├── prompts/                    # assistant / research / summarizer / memory-extractor (.md)
-├── tests/                      # 204 tests (pytest)
-├── scripts/telegram_poll.py    # chế độ long-poll thay webhook (chạy host)
+├── tests/                      # 173 tests (pytest)
 ├── scripts/e2e_live.py         # e2e live với Gemini thật (ngoài CI)
 ├── .github/workflows/ci.yml    # CI: test + docker-build
 ├── pytest.ini
 ├── .env.example
-├── Caddyfile
 ├── Dockerfile
 ├── docker-compose.yml
 └── README.md
@@ -79,29 +79,30 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# điền DATABASE_URL (trỏ localhost + password PG local), TELEGRAM_BOT_TOKEN, GEMINI_API_KEY
+# điền DATABASE_URL (trỏ localhost + password PG local), GEMINI_API_KEY
 
-uvicorn app.main:app --reload          # API + webhook + scheduler + queue worker
-# hoặc long-poll thay webhook:
-python -m scripts.telegram_poll
+uvicorn app.main:app --reload          # chat + API + scheduler + queue worker
 curl localhost:8000/health
+# mở http://localhost:8000 — trang chat
 ```
 
 ## Cài đặt Docker Compose (khuyến nghị)
 
 ```bash
 cp .env.example .env
-# TỐI THIỂU: TELEGRAM_BOT_TOKEN, GEMINI_API_KEY (DATABASE_URL compose TỰ override)
+# TỐI THIỂU: GEMINI_API_KEY (DATABASE_URL compose TỰ override)
 docker compose up -d --build
 docker compose ps                # app healthy / db healthy
 curl localhost:8000/health
 docker compose logs -f app
+# mở http://localhost:8000 — trang chat
 ```
 
 Những gì compose lo:
 
 - **`DATABASE_URL` được override** sang host `db` trong network (env var thắng `.env`) —
   dòng `localhost` trong `.env` chỉ dùng cho host-run.
+- **Chỉ bind `127.0.0.1:8000`** trên host — web chat không auth, không expose ra LAN/public.
 - **Healthchecks:** db `pg_isready` → app chỉ khởi động khi db healthy; app `/health` mỗi 30s
   (503 → container *unhealthy*; `restart: unless-stopped` chỉ restart khi process chết, không restart loop).
 - **Log xoay vòng:** json-file 10MB × 3.
@@ -115,33 +116,34 @@ Những gì compose lo:
 | `ENV` | không | `development` / `production` |
 | `DATABASE_URL` | **có** | App **fail-fast** nếu trống. Host-run: `postgresql+asyncpg://user:pass@localhost:5432/nexus_ai`. Compose tự override. |
 | `POSTGRES_PASSWORD` | không | Chỉ cho compose (`${POSTGRES_PASSWORD:-postgres}`) — phải khớp `DATABASE_URL` nếu host-run |
-| `TELEGRAM_BOT_TOKEN` | khi dùng Telegram | Từ @BotFather |
 | `GEMINI_API_KEY` | **có** | Google AI Studio |
 | `GEMINI_MODEL` | không | Mặc định `gemini-3.5-flash` |
-| `TELEGRAM_WEBHOOK_SECRET` | production | Header `X-Telegram-Bot-Api-Secret-Token` |
-| `ZALO_OA_ACCESS_TOKEN` | khi dùng Zalo | **Hết hạn ~1 giờ** — lấy lại từ Zalo OA Admin, cập nhật tay |
-| `ZALO_WEBHOOK_SECRET` | production | Xác thực `X-ZEvent-Signature` (HMAC) |
-| `MESSENGER_PAGE_ACCESS_TOKEN` | khi dùng Messenger | Page access token (Meta App Dashboard) |
-| `MESSENGER_APP_SECRET` | production | Xác thực `X-Hub-Signature-256` |
-| `MESSENGER_VERIFY_TOKEN` | khi dùng Messenger | Bước xác minh webhook GET |
-| `MESSENGER_TAG` | không | MESSAGE_TAG gửi chủ động, mặc định `ACCOUNT_UPDATE` |
 | `ALERT_WEBHOOK_URL` | không | Nhận POST `{"text": "..."}` khi lỗi 500 / dead-letter. **Để trống = tắt** |
 | `API_KEY` | không | Header `X-API-Key` cho `/api`. **Để trống = tắt REST API** (404) |
-| `PUBLIC_DOMAIN` | khi bật proxy | Bắt buộc với `--profile proxy` — trỏ DNS A/AAAA về server |
-| `CADDY_EMAIL` | không | Email ACME cho TLS (proxy profile) |
 
-> **Bí quyết secrets:** webhook secrets trống = *dev mode* (bỏ qua chữ ký) — **không dùng production**.
 > `.env` không bao giờ được commit (`.gitignore`); image Docker không COPY `.env`.
 
-## Webhook 3 kênh
+## Chat web local
 
-| Kênh | Endpoint | Xác thực |
+Trang chat chạy cùng app — mở `http://localhost:8000` (hoặc `127.0.0.1:8000`):
+
+| Method | Endpoint | Mô tả |
 |---|---|---|
-| Telegram | `POST /webhooks/telegram` | Header `X-Telegram-Bot-Api-Secret-Token` (BotFather → secret token) |
-| Zalo | `POST /webhooks/zalo` | Header `X-ZEvent-Signature` = `sha256=` + HMAC-SHA256 (Zalo OA Admin → Callback) |
-| Messenger | `GET` + `POST /webhooks/messenger` | GET: `hub.verify_token`; POST: `X-Hub-Signature-256` (Meta App Dashboard) |
+| GET | `/` | Trang chat (UI 1 file, tự load lịch sử khi mở) |
+| POST | `/chat` | Gửi tin `{"text": "..."}` → **202** (đã vào queue). Rỗng → 400; queue đầy → 503 |
+| GET | `/chat/stream` | **SSE** — nhận trả lời + lời nhắc chủ động (EventSource tự reconnect) |
+| GET | `/chat/history` | Lịch sử hội thoại gần nhất (hiển thị khi mở lại trang) |
 
-Live webhook **bắt buộc** điền secret tương ứng vào `.env`, nếu không server chạy dev-mode unsigned.
+```bash
+curl -s -X POST localhost:8000/chat -H 'Content-Type: application/json' \
+  -d '{"text":"xin chào"}'                    # {"status":"queued"}
+curl -sN localhost:8000/chat/stream            # xem SSE (Ctrl+C để thoát)
+curl -s localhost:8000/chat/history
+```
+
+Luồng: `POST /chat` → queue (worker FIFO, retry ≤3, 429 → dead-letter) → `handle_message`
+(tool-calling, memory, research, reminder) → reply publish lên **SSE hub** → mọi tab đang mở nhận được.
+Lời nhắc đến hạn (scheduler 60s) cũng push qua cùng hub.
 
 ## REST API (/api)
 
@@ -190,25 +192,6 @@ pytest -q -m "not db"     # không cần Postgres
 - **E2E live (ngoài CI):** `.venv/bin/python -m scripts.e2e_live` — cần quota Gemini;
   429 → exit 1, pass → exit 0 (tự dọn dữ liệu `e2e-live`).
 
-## Reverse proxy (Caddy)
-
-Expose HTTPS public (webhook Telegram/Zalo/Messenger bắt buộc URL `https://`):
-
-1. Trỏ DNS A/AAAA của domain (ví dụ `chat.example.com`) về IP server.
-2. `.env`: set `PUBLIC_DOMAIN=chat.example.com` (và `CADDY_EMAIL=...` tuỳ chọn).
-3. Bật profile proxy (compose mặc định KHÔNG chạy Caddy — `docker compose up` giữ nguyên):
-
-```bash
-docker compose --profile proxy up -d
-# Caddy tự lấy TLS (HTTP-01 trên 80/443) và reverse_proxy sang app:8000
-```
-
-- **Webhook URLs đổi thành** `https://chat.example.com/webhooks/telegram|zalo|messenger`.
-- **Cảnh báo xung đột cổng:** service `proxy` chiếm `80:80`/`443:443` trên host — nếu
-  host đã có nginx/Apache/Caddy khác, đổi `ports` trong `docker-compose.yml`
-  (nhưng HTTP-01 ACME cần 80/443 publicly reachable).
-- Tắt lại: `docker compose --profile proxy down`.
-
 ## Vận hành
 
 - **`GET /health`** → `200 {"status":"ok","db":"ok","queue":{"pending":0,"dead_letters":0},"errors":0}`
@@ -218,15 +201,17 @@ docker compose --profile proxy up -d
 - **Alert:** set `ALERT_WEBHOOK_URL` → nhận POST `{"text": "..."}` khi lỗi 500 / dead-letter;
   lỗi gửi alert chỉ ghi warning, không ảnh hưởng request.
 - **Dead-letter:** log `DEAD-LETTER phase=...`; giữ tối đa 50 bản ghi gần nhất (in-memory).
-- **Queue in-memory mất job đang chờ khi restart** — webhook đã trả 200 nên platform không
-  redeliver; queue đầy (1000) → trả 503 để redeliver.
+- **Queue in-memory mất job đang chờ khi restart** — `POST /chat` đã trả 202 nên mất job
+  đang chờ là mất vĩnh viễn (mở lại trang sẽ không thấy tin đó); queue đầy (1000) → trả 503.
 
 ## Bảo mật
 
+- **Local-only:** compose chỉ bind `127.0.0.1:8000` — trang chat **không có auth**, chỉ truy cập
+  từ chính máy này. Muốn truy cập từ máy khác: đổi `ports` thành `8000:8000` trong
+  `docker-compose.yml` (hiểu rủi ro: ai cũng nói chuyện được với trợ lý) hoặc thêm reverse proxy.
 - `.env` **không bao giờ commit** — kiểm tra: `git ls-files .env` phải rỗng.
-- Đổi password Postgres mặc định; điền webhook secrets khi expose public.
+- Đổi password Postgres mặc định.
 - `database_url` trong code mặc định `""` (fail-fast) — mọi secret chỉ nằm trong `.env`.
-- `ENV=production` mà thiếu webhook secret → app log warning khi boot (vẫn chạy, dev-mode).
 
 ### Đổi password PostgreSQL
 
@@ -252,10 +237,11 @@ Không tự động hoá đổi password trong code — thao tác tay, có chủ
 ## Giới hạn đã biết
 
 - Gemini free-tier ~20 request/ngày → 429 vào dead-letter ngay (không retry quota).
-- Zalo: token ~1h; gửi chủ động ngoài cửa sổ 48h bị từ chối (tick scheduler thử lại).
-- Queue in-process + **1 worker FIFO** (thứ tự hội thoại per-user) + single uvicorn worker —
+- **Lời nhắc chủ động chỉ hiện khi tab chat đang mở** (push qua SSE) — không có push ra
+  trình duyệt khi tab đóng; muốn xem khi đóng tab: `/api/users/{id}/reminders`.
+- Queue in-process + **1 worker FIFO** (thứ tự hội thoại) + single uvicorn worker —
   không chạy multi-process/`--workers`.
-- Reverse proxy có sẵn qua profile `proxy` (Caddy) — xem mục riêng; chỉ bật khi cần expose public.
+- Không auth trang chat — mặc định chỉ bind localhost (xem mục Bảo mật).
 
 ---
 

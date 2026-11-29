@@ -28,6 +28,8 @@ Deliverable: Database can store and retrieve user information.
 [x] T16 [High] User Repository - CRUD for users and preferences
 EPIC 03 - Telegram Integration
 
+⚠️ ĐÃ THAY BẰNG WEB LOCAL (EPIC 12) — xem cuối file.
+
 Deliverable: Users can send messages and receive replies via Telegram.
 
 [x] T17 [High] Create Telegram Bot - create the bot and get the token
@@ -85,6 +87,8 @@ Deliverable: Users receive notifications at the scheduled time.
 [x] T53 [Medium] Timezone Handling - handle user timezones
 EPIC 08 - Additional Channels (Zalo & Messenger)
 
+⚠️ ĐÃ THAY BẰNG WEB LOCAL (EPIC 12) — xem cuối file.
+
 Deliverable: The same processing flow works across all 3 channels.
 
 [x] T54 [High] Channel Base Interface - standardize a common interface for all channels
@@ -124,3 +128,17 @@ Sprint	Epics	Outcome
 5	07 + 09	Reminders + background queue
 6	08	Add Zalo and Messenger
 7	10 + 11	Testing, CI, deployment
+8	12	Web local chat (thay 03 + 08)
+
+EPIC 12 - Web Local Chat (thay thế EPIC 03 + 08)
+
+Deliverable: Giao tiếp hoàn toàn qua trang chat local (localhost) — không webhook, không kênh thứ 3.
+
+[x] T70 [High] Web Chat Page - trang chat GET / (app/static/index.html, UI 1 file, không build)
+[x] T71 [High] Chat Endpoint - POST /chat nhận tin → queue (202 / 400 rỗng / 503 queue đầy)
+[x] T72 [High] SSE Stream - GET /chat/stream push reply + lời nhắc (hub in-process, heartbeat 25s)
+[x] T73 [Medium] Chat History - GET /chat/history đọc messages từ DB khi mở trang
+[x] T74 [High] Remove Old Channels - xóa telegram/zalo/messenger + scripts/telegram_poll + webhook secrets
+[x] T75 [Medium] Remove Caddy Proxy - xóa Caddyfile + service proxy; app chỉ bind 127.0.0.1:8000
+[x] T76 [High] Update Tests - xóa test webhook 3 kênh, thêm tests/test_web_chat.py (173 tests xanh)
+[x] T77 [Medium] Update Docs - README/AGENT/TASK phản ánh giao tiếp web local
