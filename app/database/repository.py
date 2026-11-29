@@ -22,6 +22,10 @@ class UserRepository:
         stmt = select(User).where(User.id == user_id)
         return (await self.session.execute(stmt)).scalar_one_or_none()
 
+    async def list(self, limit: int = 20) -> list[User]:
+        stmt = select(User).order_by(User.id.desc()).limit(limit)
+        return list((await self.session.execute(stmt)).scalars().all())
+
     async def get_preferences(self, user_id: int) -> dict[str, str]:
         stmt = select(UserPreference).where(UserPreference.user_id == user_id)
         rows = (await self.session.execute(stmt)).scalars()
@@ -49,6 +53,15 @@ class ConversationRepository:
             self.session.add(conversation)
             await self.session.commit()
         return conversation
+
+    async def get_latest(self, user_id: int) -> Conversation | None:
+        """Chỉ đọc — KHÔNG dùng get_or_create ở đường read (get_or_create sẽ tạo hội thoại mới)."""
+        stmt = (
+            select(Conversation)
+            .where(Conversation.user_id == user_id)
+            .order_by(Conversation.id.desc())
+        )
+        return (await self.session.execute(stmt)).scalars().first()
 
     async def add_message(self, conversation_id: int, role: str, content: str) -> None:
         self.session.add(Message(conversation_id=conversation_id, role=role, content=content))

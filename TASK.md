@@ -6,48 +6,48 @@ EPIC 01 - Project Initialization
 
 Deliverable: FastAPI backend starts up reliably.
 
-[ ] T01 [High] Initialize Project - create the project directory structure
-[ ] T02 [High] Setup Environment - create virtual environment, install dependencies
-[ ] T03 [High] Configure Environment - set up .env and .env.example
-[ ] T04 [High] Setup FastAPI - initialize the app and entry point
-[ ] T05 [Medium] Setup Docker - create Dockerfile and docker-compose
-[ ] T06 [Medium] Setup Logging - configure logging and exception handling
+[x] T01 [High] Initialize Project - create the project directory structure
+[x] T02 [High] Setup Environment - create virtual environment, install dependencies
+[x] T03 [High] Configure Environment - set up .env and .env.example
+[x] T04 [High] Setup FastAPI - initialize the app and entry point
+[x] T05 [Medium] Setup Docker - create Dockerfile and docker-compose
+[x] T06 [Medium] Setup Logging - configure logging and exception handling
 EPIC 02 - Database & User Management
 
 Deliverable: Database can store and retrieve user information.
 
-[ ] T07 [High] Database Connection - connect to PostgreSQL (SQLAlchemy async)
-[ ] T08 [High] User Model - design the users table
-[ ] T09 [High] Preference Model - design the user_preferences table
-[ ] T10 [High] Conversation Model - design conversations and messages tables
-[ ] T11 [High] Memory Model - design the memories table
-[ ] T12 [High] Reminder Model - design the reminders table
-[ ] T13 [High] Subscription Model - design the subscriptions table
-[ ] T14 [High] Article Model - design the articles table
-[ ] T15 [Medium] Database Migration - configure Alembic
-[ ] T16 [High] User Repository - CRUD for users and preferences
+[x] T07 [High] Database Connection - connect to PostgreSQL (SQLAlchemy async)
+[x] T08 [High] User Model - design the users table
+[x] T09 [High] Preference Model - design the user_preferences table
+[x] T10 [High] Conversation Model - design conversations and messages tables
+[x] T11 [High] Memory Model - design the memories table
+[x] T12 [High] Reminder Model - design the reminders table
+[x] T13 [High] Subscription Model - design the subscriptions table
+[x] T14 [High] Article Model - design the articles table
+[x] T15 [Medium] Database Migration - configure Alembic (bỏ Alembic — dùng create_all + ALTER idempotent)
+[x] T16 [High] User Repository - CRUD for users and preferences
 EPIC 03 - Telegram Integration
 
 Deliverable: Users can send messages and receive replies via Telegram.
 
-[ ] T17 [High] Create Telegram Bot - create the bot and get the token
-[ ] T18 [High] Webhook Integration - receive messages via webhook
-[ ] T19 [High] Message Normalization - convert messages into a common format
-[ ] T20 [High] User Identification - identify Telegram users
-[ ] T21 [High] Message Handler - process incoming messages
-[ ] T22 [High] Response Handler - send replies back to Telegram
-[ ] T23 [Medium] Error Handling - handle send/receive errors
+[x] T17 [High] Create Telegram Bot - create the bot and get the token
+[x] T18 [High] Webhook Integration - receive messages via webhook
+[x] T19 [High] Message Normalization - convert messages into a common format
+[x] T20 [High] User Identification - identify Telegram users
+[x] T21 [High] Message Handler - process incoming messages
+[x] T22 [High] Response Handler - send replies back to Telegram
+[x] T23 [Medium] Error Handling - handle send/receive errors
 EPIC 04 - AI Conversation
 
 Deliverable: AI understands requests, maintains conversations, and calls tools.
 
-[ ] T24 [High] LLM Client - build the LLM API connection module
-[ ] T25 [High] System Prompt - design the assistant prompt
-[ ] T26 [High] Intent Classification - classify user intent
-[ ] T27 [High] Conversation Handler - orchestrate the conversation flow
-[ ] T28 [High] Context Builder - build context for each LLM call
-[ ] T29 [High] Tool Calling - allow the AI to call tools
-[ ] T30 [High] Conversation History - store conversation history
+[x] T24 [High] LLM Client - build the LLM API connection module
+[x] T25 [High] System Prompt - design the assistant prompt
+[x] T26 [High] Intent Classification - classify user intent (qua LLM tool-calling, không classifier riêng)
+[x] T27 [High] Conversation Handler - orchestrate the conversation flow
+[x] T28 [High] Context Builder - build context for each LLM call
+[x] T29 [High] Tool Calling - allow the AI to call tools
+[x] T30 [High] Conversation History - store conversation history
 EPIC 05 - Memory Management
 
 Deliverable: AI remembers preferences and reuses them in later sessions.

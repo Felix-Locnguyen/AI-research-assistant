@@ -25,7 +25,7 @@ AI-assistant/
 ├── app/
 │   ├── main.py                 # entry point, lifespan, /health, middleware log
 │   │
-│   ├── api/                    # placeholder rỗng (cho tương lai)
+│   ├── api/                    # REST API /api — X-API-Key, đọc + xóa
 │   │   ├── routes.py
 │   │   └── schemas.py
 │   │
@@ -56,11 +56,13 @@ AI-assistant/
 │       └── alert.py            # ALERT_WEBHOOK_URL (T69)
 │
 ├── prompts/                    # assistant / research / summarizer / memory-extractor (.md)
-├── tests/                      # 184 tests (pytest)
+├── tests/                      # 204 tests (pytest)
 ├── scripts/telegram_poll.py    # chế độ long-poll thay webhook (chạy host)
+├── scripts/e2e_live.py         # e2e live với Gemini thật (ngoài CI)
 ├── .github/workflows/ci.yml    # CI: test + docker-build
 ├── pytest.ini
 ├── .env.example
+├── Caddyfile
 ├── Dockerfile
 ├── docker-compose.yml
 └── README.md
@@ -124,6 +126,9 @@ Những gì compose lo:
 | `MESSENGER_VERIFY_TOKEN` | khi dùng Messenger | Bước xác minh webhook GET |
 | `MESSENGER_TAG` | không | MESSAGE_TAG gửi chủ động, mặc định `ACCOUNT_UPDATE` |
 | `ALERT_WEBHOOK_URL` | không | Nhận POST `{"text": "..."}` khi lỗi 500 / dead-letter. **Để trống = tắt** |
+| `API_KEY` | không | Header `X-API-Key` cho `/api`. **Để trống = tắt REST API** (404) |
+| `PUBLIC_DOMAIN` | khi bật proxy | Bắt buộc với `--profile proxy` — trỏ DNS A/AAAA về server |
+| `CADDY_EMAIL` | không | Email ACME cho TLS (proxy profile) |
 
 > **Bí quyết secrets:** webhook secrets trống = *dev mode* (bỏ qua chữ ký) — **không dùng production**.
 > `.env` không bao giờ được commit (`.gitignore`); image Docker không COPY `.env`.
@@ -138,6 +143,37 @@ Những gì compose lo:
 
 Live webhook **bắt buộc** điền secret tương ứng vào `.env`, nếu không server chạy dev-mode unsigned.
 
+## REST API (/api)
+
+Quản trị nội bộ: **đọc** + **xóa memory/reminder**. Xác thực bằng header `X-API-Key`
+(bắt buộc — memories/preferences là PII). `API_KEY` để trống trong `.env` = **tắt**
+(mọi request `/api/*` trả 404, không quảng cáo sự tồn tại).
+
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| GET | `/api/users` | Danh sách user (mới nhất trước, tối đa 20) |
+| GET | `/api/users/{id}` | Chi tiết user |
+| GET | `/api/users/{id}/preferences` | Dict key-value |
+| GET | `/api/users/{id}/memories` | Ký ức còn hiệu lực (loại đã hết hạn) |
+| DELETE | `/api/users/{id}/memories/{memory_id}` | `{"deleted":true}` / 404 (scope theo user) |
+| GET | `/api/users/{id}/reminders` | Lời nhắc chưa done, sắp đến hạn trước |
+| DELETE | `/api/users/{id}/reminders/{reminder_id}` | `{"deleted":true}` / 404 (scope theo user) |
+| GET | `/api/users/{id}/articles` | Bài nghiên cứu gần nhất của user |
+| GET | `/api/users/{id}/messages` | Tin hội thoại gần nhất (tối đa 20; chưa có hội thoại → `[]`) |
+| GET | `/api/stats` | Queue + số lỗi 500 |
+
+```bash
+# Bật: đặt API_KEY=... trong .env rồi restart app
+curl -s localhost:8000/api/stats                          # 404 (API tắt) hoặc 401 (thiếu key)
+curl -s -H 'X-API-Key: YOUR_KEY' localhost:8000/api/stats # 200
+curl -s -H 'X-API-Key: YOUR_KEY' localhost:8000/api/users
+curl -s -X DELETE -H 'X-API-Key: YOUR_KEY' \
+  localhost:8000/api/users/1/memories/999                 # 404 nếu không thuộc user 1
+```
+
+Semantics: API tắt → **404**; key sai/thiếu khi đã bật → **401**; id không tồn tại
+hoặc thuộc user khác → **404** (không rò rỉ sự tồn tại qua user khác).
+
 ## Tests & CI
 
 ```bash
@@ -151,6 +187,27 @@ pytest -q -m "not db"     # không cần Postgres
 - CI (`.github/workflows/ci.yml`): job `test` (Python 3.12 + postgres:16 service) +
   job `docker-build` (bắt regressions COPY).
 - Không bao giờ `with TestClient(app)` trong test (vô tình chạy lifespan).
+- **E2E live (ngoài CI):** `.venv/bin/python -m scripts.e2e_live` — cần quota Gemini;
+  429 → exit 1, pass → exit 0 (tự dọn dữ liệu `e2e-live`).
+
+## Reverse proxy (Caddy)
+
+Expose HTTPS public (webhook Telegram/Zalo/Messenger bắt buộc URL `https://`):
+
+1. Trỏ DNS A/AAAA của domain (ví dụ `chat.example.com`) về IP server.
+2. `.env`: set `PUBLIC_DOMAIN=chat.example.com` (và `CADDY_EMAIL=...` tuỳ chọn).
+3. Bật profile proxy (compose mặc định KHÔNG chạy Caddy — `docker compose up` giữ nguyên):
+
+```bash
+docker compose --profile proxy up -d
+# Caddy tự lấy TLS (HTTP-01 trên 80/443) và reverse_proxy sang app:8000
+```
+
+- **Webhook URLs đổi thành** `https://chat.example.com/webhooks/telegram|zalo|messenger`.
+- **Cảnh báo xung đột cổng:** service `proxy` chiếm `80:80`/`443:443` trên host — nếu
+  host đã có nginx/Apache/Caddy khác, đổi `ports` trong `docker-compose.yml`
+  (nhưng HTTP-01 ACME cần 80/443 publicly reachable).
+- Tắt lại: `docker compose --profile proxy down`.
 
 ## Vận hành
 
@@ -169,6 +226,28 @@ pytest -q -m "not db"     # không cần Postgres
 - `.env` **không bao giờ commit** — kiểm tra: `git ls-files .env` phải rỗng.
 - Đổi password Postgres mặc định; điền webhook secrets khi expose public.
 - `database_url` trong code mặc định `""` (fail-fast) — mọi secret chỉ nằm trong `.env`.
+- `ENV=production` mà thiếu webhook secret → app log warning khi boot (vẫn chạy, dev-mode).
+
+### Đổi password PostgreSQL
+
+**Host PG (postgres 18 — password hiện tại trong `.env`):**
+
+```bash
+sudo -u postgres psql -c "ALTER USER postgres PASSWORD '<mat-khau-manh-moi>';"
+# sửa .env: DATABASE_URL=postgresql+asyncpg://postgres:<mat-khau-manh-moi>@localhost:5432/nexus_ai
+```
+
+Tests tự derive từ `DATABASE_URL` trong `.env` → tự động theo.
+
+**Compose db (password `postgres` đã bake vào volume `pgdata`):** đổi `POSTGRES_PASSWORD`
+trong `.env` **KHÔNG** xoay password của volume đã tồn tại — bắt buộc ALTER bên trong:
+
+```bash
+docker compose exec db psql -U postgres -c "ALTER USER postgres PASSWORD '<mat-khau-manh-moi>';"
+# .env: POSTGRES_PASSWORD=<mat-khau-manh-moi>  (+ DATABASE_URL nếu host-run)
+```
+
+Không tự động hoá đổi password trong code — thao tác tay, có chủ đích.
 
 ## Giới hạn đã biết
 
@@ -176,7 +255,7 @@ pytest -q -m "not db"     # không cần Postgres
 - Zalo: token ~1h; gửi chủ động ngoài cửa sổ 48h bị từ chối (tick scheduler thử lại).
 - Queue in-process + **1 worker FIFO** (thứ tự hội thoại per-user) + single uvicorn worker —
   không chạy multi-process/`--workers`.
-- Chưa có reverse proxy/TLS — tự thêm nginx/caddy nếu expose public.
+- Reverse proxy có sẵn qua profile `proxy` (Caddy) — xem mục riêng; chỉ bật khi cần expose public.
 
 ---
 

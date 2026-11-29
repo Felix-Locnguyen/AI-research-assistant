@@ -1,0 +1,6 @@
+# Reverse proxy cho Nexus AI — bật bằng: docker compose --profile proxy up -d
+# PUBLIC_DOMAIN bắt buộc trong .env; CADDY_EMAIL optional (để trống = Caddy dùng default TLS)
+{$PUBLIC_DOMAIN} {
+	tls {$CADDY_EMAIL}
+	reverse_proxy app:8000
+}
