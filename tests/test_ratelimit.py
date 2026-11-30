@@ -79,13 +79,16 @@ def test_llm_generate_acquires_gate(monkeypatch):
     gate = RecordingGate()
     monkeypatch.setattr(llm, "LLM_GATE", gate)
 
-    response = MagicMock()
+    message = MagicMock()
+    message.content = "hi"
+    message.tool_calls = []
+    completion = MagicMock(choices=[MagicMock(message=message)])
     client = MagicMock()
-    client.aio.models.generate_content = AsyncMock(return_value=response)
+    client.chat.completions.create = AsyncMock(return_value=completion)
     monkeypatch.setattr(llm, "_get_client", lambda: client)
 
-    result = asyncio.run(llm.generate("s", [{"role": "user", "parts": [{"text": "hi"}]}]))
-    assert result is response
+    result = asyncio.run(llm.generate("s", [{"role": "user", "content": "hi"}]))
+    assert result.text == "hi"
     assert gate.entered == 1
 
 

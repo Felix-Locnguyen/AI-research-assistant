@@ -19,15 +19,15 @@ def test_build_contents_role_mapping():
     ]
     out = context_builder.build_contents(history, "tiếp theo")
     assert out == [
-        {"role": "user", "parts": [{"text": "xin chào"}]},
-        {"role": "model", "parts": [{"text": "chào bạn"}]},
-        {"role": "user", "parts": [{"text": "tiếp theo"}]},
+        {"role": "user", "content": "xin chào"},
+        {"role": "assistant", "content": "chào bạn"},
+        {"role": "user", "content": "tiếp theo"},
     ]
 
 
 def test_build_contents_empty_history():
     out = context_builder.build_contents([], "chỉ câu mới")
-    assert out == [{"role": "user", "parts": [{"text": "chỉ câu mới"}]}]
+    assert out == [{"role": "user", "content": "chỉ câu mới"}]
 
 
 def test_load_system_prompt_appends_context():

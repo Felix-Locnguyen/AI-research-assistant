@@ -8,7 +8,7 @@ bộ nhớ dài hạn, nghiên cứu thông tin trên Internet, lời nhắc ch�
 **Stack:** FastAPI + uvicorn · PostgreSQL (SQLAlchemy 2.0 async + asyncpg) · **Local LLM qua
 OpenAI-compatible API** (`openai` lib → Ollama/LM Studio, Qwen2.5-7B-Instruct Q4_K_M) · httpx ·
 pydantic-settings. Docker Compose gồm app (`python:3.12-slim`) + `postgres:16`.
-Tracker công việc chính: **TASK.md** (T01–T77 theo 12 EPIC + EPIC 13 local LLM).
+Tracker công việc chính: **TASK.md** (T01–T85 theo 13 EPIC).
 
 > **Lịch sử:** (1) dự án gốc dùng webhook Telegram/Zalo/Messenger + Caddy — đã xóa (commit `c6ab6d3`);
 > (2) LLM backend gốc là Google Gemini (`google-genai`) — chuyển sang local LLM (EPIC 13).
@@ -64,10 +64,10 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 | 07 | Reminder system (T48–T53) | ✅ Xong |
 | 08 | ~~Zalo & Messenger~~ | 🔄 **Thay bằng kênh web local** (EPIC 12) |
 | 09 | Background queue & rate limiting (T58–T60) | ✅ Xong |
-| 10 | Testing & CI (T61–T64) | ✅ Xong (173 tests, CI GitHub Actions) |
+| 10 | Testing & CI (T61–T64) | ✅ Xong (190 tests, CI GitHub Actions) |
 | 11 | Deployment & ops (T65–T69) | ✅ Xong (compose full-stack, fail-fast DATABASE_URL, /health, README, alert tùy chọn) |
 | 12 | Web local chat (thay EPIC 03/08) | ✅ Xong (POST /chat + SSE + history, xóa 3 kênh + Caddy) |
-| 13 | Local LLM — Qwen2.5-7B-Instruct (thay Gemini) | 🚧 Đang làm (T78–T85) |
+| 13 | Local LLM — Qwen2.5-7B-Instruct (thay Gemini) | ✅ Xong (T78–T85: AsyncOpenAI + Ollama/LM Studio, 190 tests) |
 
 ## 4. Quy ước kỹ thuật (bắt buộc khi sửa code)
 
@@ -123,8 +123,8 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
 
 ## 6. Việc còn lại & điểm đã biết
 
-- **Cả 12 EPIC đã xong; EPIC 13 (local LLM) đang làm.** Việc lẻ: e2e live chạy với Gemini cũ
-  đã PASS memory step (2026-11-25) — chuyển local LLM sẽ chạy lại e2e với Ollama.
+- **Cả 13 EPIC đã xong.** Việc lẻ: e2e live (`scripts/e2e_live`) sẽ chạy lại với local LLM
+  sau khi Ollama được cài + `ollama pull qwen2.5:7b` (máy dev hiện chưa có Ollama).
 - **Web local (EPIC 12):** thay hoàn toàn Telegram/Zalo/Messenger + Caddy (commit `c6ab6d3`).
   Trang chat `GET /` (UI 1 file `app/static/index.html`), `POST /chat` → 202 (queue),
   `GET /chat/stream` = SSE (reply + lời nhắc, heartbeat 25s), `GET /chat/history`.
@@ -137,8 +137,8 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
   app chỉ `127.0.0.1:8000` — web chat không auth), `DATABASE_URL` fail-fast khi trống,
   `/health` 200/503 + queue stats + error counter, README tiếng Việt,
   alert tùy chọn `ALERT_WEBHOOK_URL` (500 + dead-letter).
-- **Test:** 173 tests (đã xóa test webhook 3 kênh, thêm `tests/test_web_chat.py`) —
-  CI `.github/workflows/ci.yml` (Python 3.12 + postgres:16 service, job docker-build).
+- **Test:** 190 tests (viết lại `test_llm` cho OpenAI client: retry/parse/`_build_messages`,
+  +17 test mới) — CI `.github/workflows/ci.yml` (Python 3.12 + postgres:16 service, job docker-build).
   Lưu ý: `LLM_GATE` trong `llm.py` từng bị mất trong commit `a709840` → đã khôi phục ở đầu EPIC 10.
 - **Queue (EPIC 09):** in-memory — mất job đang chờ khi restart (`POST /chat` đã trả 202 nên
   không redeliver; queue đầy → 503); 1 worker FIFO (giữ thứ tự hội thoại);
@@ -150,6 +150,5 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
   không push (xem lại qua `/api/users/{id}/reminders`); LLM local phải chạy (Ollama/LM Studio)
   trước khi chat — server down → retry 3 lần rồi dead-letter; Qwen2.5-7B yếu hơn Gemini flash
   (tool-calling + JSON cần prompt chặt hơn).
-- **Kiểm chứng đã chạy:** 173 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
-  curl `/chat` → 202 + SSE push; e2e live với Gemini cũ: quota probe + memory PASS (2026-11-25) —
-  e2e với local LLM sẽ chạy lại sau khi code EPIC 13 xong.
+- **Kiểm chứng đã chạy:** 190 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
+  curl `/chat` → 202 + SSE push; e2e live với local LLM chờ máy có Ollama (chưa cài).

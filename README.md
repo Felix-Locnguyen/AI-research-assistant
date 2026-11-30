@@ -6,7 +6,7 @@ nghiên cứu thông tin trên Internet, lời nhắc chủ động push qua SSE
 **Quickstart (Docker Compose — khuyến nghị):**
 
 ```bash
-cp .env.example .env          # điền GEMINI_API_KEY (xem bảng bên dưới)
+cp .env.example .env          # điền LLM_BASE_URL/LLM_MODEL (mặc định Ollama — xem bảng bên dưới)
 docker compose up -d --build
 curl localhost:8000/health    # {"status":"ok","db":"ok",...}
 # mở trang chat: http://localhost:8000
@@ -14,9 +14,10 @@ curl localhost:8000/health    # {"status":"ok","db":"ok",...}
 
 ## Stack
 
-- **Backend:** FastAPI + uvicorn · PostgreSQL 16 (SQLAlchemy 2.0 async + asyncpg) · Google Gemini (`google-genai`) · httpx · pydantic-settings
+- **Backend:** FastAPI + uvicorn · PostgreSQL 16 (SQLAlchemy 2.0 async + asyncpg) · **Local LLM** qua OpenAI-compatible API (`openai` lib → Ollama / LM Studio, Qwen2.5-7B-Instruct Q4_K_M) · httpx · pydantic-settings
 - **Docker:** app (`python:3.12-slim`) + `postgres:16-alpine`
 - **Python 3.12** — không thêm dependency ngoài `requirements.txt`
+- **Yêu cầu LLM:** Ollama (mặc định) hoặc LM Studio đang chạy + model đã pull/load
 
 ## Cấu trúc thư mục
 
@@ -52,14 +53,14 @@ AI-assistant/
 │   │
 │   └── core/
 │       ├── config.py           # pydantic-settings (đọc .env)
-│       ├── llm.py              # Gemini + retry + LLM_GATE
+│       ├── llm.py              # OpenAI client → local endpoint + retry + LLM_GATE + JSON helper
 │       ├── queue.py            # hàng đợi tin nhắn + retry/dead-letter (T58–T59)
 │       ├── ratelimit.py        # RateGate cho LLM/search (T60)
 │       └── alert.py            # ALERT_WEBHOOK_URL (T69)
 │
 ├── prompts/                    # assistant / research / summarizer / memory-extractor (.md)
-├── tests/                      # 173 tests (pytest)
-├── scripts/e2e_live.py         # e2e live với Gemini thật (ngoài CI)
+├── tests/                      # 190 tests (pytest)
+├── scripts/e2e_live.py         # e2e live với LLM local thật (ngoài CI)
 ├── .github/workflows/ci.yml    # CI: test + docker-build
 ├── pytest.ini
 ├── .env.example
@@ -79,7 +80,7 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
-# điền DATABASE_URL (trỏ localhost + password PG local), GEMINI_API_KEY
+# điền DATABASE_URL (trỏ localhost + password PG local); LLM_BASE_URL/LLM_MODEL nếu khác mặc định
 
 uvicorn app.main:app --reload          # chat + API + scheduler + queue worker
 curl localhost:8000/health
@@ -90,13 +91,30 @@ curl localhost:8000/health
 
 ```bash
 cp .env.example .env
-# TỐI THIỂU: GEMINI_API_KEY (DATABASE_URL compose TỰ override)
+# TỐI THIỂU: LLM_BASE_URL/LLM_MODEL đúng máy (DATABASE_URL compose TỰ override)
 docker compose up -d --build
 docker compose ps                # app healthy / db healthy
 curl localhost:8000/health
 docker compose logs -f app
 # mở http://localhost:8000 — trang chat
 ```
+
+## LLM local (Ollama / LM Studio)
+
+App gọi LLM qua OpenAI-compatible API — **server phải chạy trước khi chat**:
+
+```bash
+# Ollama (mặc định LLM_BASE_URL=http://localhost:11434/v1):
+curl -fsSL https://ollama.com/install.sh | sh
+ollama pull qwen2.5:7b              # Q4_K_M — hoặc model khác, đổi LLM_MODEL trong .env
+
+# LM Studio: bật server Local Server (port 1234) rồi trong .env:
+# LLM_BASE_URL=http://localhost:1234/v1
+# LLM_MODEL=<id model đã load>
+```
+
+Docker Compose tự trỏ `LLM_BASE_URL=http://host.docker.internal:11434/v1` (LLM chạy trên host).
+Server chưa bật → `POST /chat` vẫn 202, worker retry 3 lần rồi vào dead-letter (xem `/health`).
 
 Những gì compose lo:
 
@@ -106,7 +124,7 @@ Những gì compose lo:
 - **Healthchecks:** db `pg_isready` → app chỉ khởi động khi db healthy; app `/health` mỗi 30s
   (503 → container *unhealthy*; `restart: unless-stopped` chỉ restart khi process chết, không restart loop).
 - **Log xoay vòng:** json-file 10MB × 3.
-- **Postgres chỉ mở `127.0.0.1:5432`** trên host (đổi port nếu xung đột với PG đang chạy).
+- **Postgres compose chỉ mở `127.0.0.1:5433`** trên host để tránh xung đột với PostgreSQL hệ thống đang dùng `5432`.
 - **Queue in-process** (asyncio trong app) — không có service redis/celery.
 
 ## Cấu hình `.env`
@@ -116,8 +134,10 @@ Những gì compose lo:
 | `ENV` | không | `development` / `production` |
 | `DATABASE_URL` | **có** | App **fail-fast** nếu trống. Host-run: `postgresql+asyncpg://user:pass@localhost:5432/nexus_ai`. Compose tự override. |
 | `POSTGRES_PASSWORD` | không | Chỉ cho compose (`${POSTGRES_PASSWORD:-postgres}`) — phải khớp `DATABASE_URL` nếu host-run |
-| `GEMINI_API_KEY` | **có** | Google AI Studio |
-| `GEMINI_MODEL` | không | Mặc định `gemini-3.5-flash` |
+| `LLM_BASE_URL` | không | Endpoint OpenAI-compatible. Mặc định `http://localhost:11434/v1` (Ollama); LM Studio: `http://localhost:1234/v1`. Compose tự override sang `host.docker.internal` |
+| `LLM_MODEL` | không | Mặc định `qwen2.5:7b` (Ollama tag, Q4_K_M); LM Studio: id model đã load |
+| `LLM_API_KEY` | không | Server local không kiểm tra — mặc định `local` (openai lib bắt buộc key) |
+| `LLM_TIMEOUT_SECONDS` | không | Timeout 1 lượt gọi — mặc định `120` (inference local trên CPU chậm) |
 | `ALERT_WEBHOOK_URL` | không | Nhận POST `{"text": "..."}` khi lỗi 500 / dead-letter. **Để trống = tắt** |
 | `API_KEY` | không | Header `X-API-Key` cho `/api`. **Để trống = tắt REST API** (404) |
 
@@ -189,8 +209,8 @@ pytest -q -m "not db"     # không cần Postgres
 - CI (`.github/workflows/ci.yml`): job `test` (Python 3.12 + postgres:16 service) +
   job `docker-build` (bắt regressions COPY).
 - Không bao giờ `with TestClient(app)` trong test (vô tình chạy lifespan).
-- **E2E live (ngoài CI):** `.venv/bin/python -m scripts.e2e_live` — cần quota Gemini;
-  429 → exit 1, pass → exit 0 (tự dọn dữ liệu `e2e-live`).
+- **E2E live (ngoài CI):** `.venv/bin/python -m scripts.e2e_live` — cần LLM local chạy + model
+  đã pull; server down → exit 1, pass → exit 0 (tự dọn dữ liệu `e2e-live`).
 
 ## Vận hành
 
@@ -236,7 +256,9 @@ Không tự động hoá đổi password trong code — thao tác tay, có chủ
 
 ## Giới hạn đã biết
 
-- Gemini free-tier ~20 request/ngày → 429 vào dead-letter ngay (không retry quota).
+- **LLM local phải chạy** (Ollama/LM Studio) trước khi chat — server down → retry 3 lần rồi
+  dead-letter (không crash app). Qwen2.5-7B yếu hơn Gemini flash ở tool-calling/JSON — prompt
+  đã siết (1 tool/lượt, CHỈ JSON) và có fallback parse bền (`loads_json`).
 - **Lời nhắc chủ động chỉ hiện khi tab chat đang mở** (push qua SSE) — không có push ra
   trình duyệt khi tab đóng; muốn xem khi đóng tab: `/api/users/{id}/reminders`.
 - Queue in-process + **1 worker FIFO** (thứ tự hội thoại) + single uvicorn worker —
