@@ -32,7 +32,9 @@ def test_build_contents_empty_history():
 
 def test_load_system_prompt_appends_context():
     base = context_builder.PROMPT_FILE.read_text(encoding="utf-8")
-    assert context_builder.load_system_prompt({}, None) == base
+    without_ctx = context_builder.load_system_prompt({}, None)
+    assert without_ctx.startswith(base)
+    assert "## Thời gian" in without_ctx          # EPIC 13: model local cần biết "hôm nay"
 
     with_ctx = context_builder.load_system_prompt({"city": "HN"}, None)
     assert with_ctx.startswith(base)

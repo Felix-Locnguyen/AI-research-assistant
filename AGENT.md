@@ -123,8 +123,8 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
 
 ## 6. Việc còn lại & điểm đã biết
 
-- **Cả 13 EPIC đã xong.** Việc lẻ: e2e live (`scripts/e2e_live`) sẽ chạy lại với local LLM
-  sau khi Ollama được cài + `ollama pull qwen2.5:7b` (máy dev hiện chưa có Ollama).
+- **Cả 13 EPIC đã xong.** E2E live (`scripts/e2e_live`) **PASS với Ollama + `qwen2.5:7b`**
+  (2026-11-30): memory + reminder đều chạy qua tool-calling thật, cleanup 0 rows.
 - **Web local (EPIC 12):** thay hoàn toàn Telegram/Zalo/Messenger + Caddy (commit `c6ab6d3`).
   Trang chat `GET /` (UI 1 file `app/static/index.html`), `POST /chat` → 202 (queue),
   `GET /chat/stream` = SSE (reply + lời nhắc, heartbeat 25s), `GET /chat/history`.
@@ -151,4 +151,5 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
   trước khi chat — server down → retry 3 lần rồi dead-letter; Qwen2.5-7B yếu hơn Gemini flash
   (tool-calling + JSON cần prompt chặt hơn).
 - **Kiểm chứng đã chạy:** 190 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
-  curl `/chat` → 202 + SSE push; e2e live với local LLM chờ máy có Ollama (chưa cài).
+  curl `/chat` → 202 + SSE push; **e2e live PASS với Ollama + qwen2.5:7b** (2026-11-30) —
+  retry/dead-letter cũng đã test thật khi server LLM tắt.
