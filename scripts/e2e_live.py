@@ -1,12 +1,13 @@
-"""E2E LIVE với Gemini thật — chạy TAY khi quota reset. Ngoài CI.
+"""E2E LIVE với LLM local thật — chạy tay. Ngoài CI.
 
 Chạy:  .venv/bin/python -m scripts.e2e_live   (cwd = root dự án)
+Yêu cầu: Ollama/LM Studio đang chạy + model đã pull (LLM_BASE_URL/LLM_MODEL trong .env).
 
 - Dùng DATABASE_URL trong .env (DB dev, KHÔNG phải nexus_ai_test) — tự dọn sạch
   user e2e-live ở cuối (thứ tự FK tường minh, không phụ thuộc CASCADE).
 - Gọi handle_message TRỰC TIẾP (không qua queue/web) → không push lên SSE hub.
   Đường gửi kênh (send_text) đã được test unit/mock bao phủ — không cần live.
-- Thoát 0 khi toàn bộ pass; 1 khi quota 429 / thiếu key / assert thất bại.
+- Thoát 0 khi toàn bộ pass; 1 khi LLM không phản hồi / thiếu cấu hình / assert thất bại.
 """
 
 import asyncio
@@ -45,18 +46,17 @@ def _now() -> datetime:
     return datetime.now(UTC).replace(tzinfo=None)  # naive-UTC, khớp func.now()
 
 
-async def probe_quota() -> bool:
-    """Gọi LLM tối thiểu. 429 → False (llm.generate KHÔNG retry 429)."""
+async def probe_llm() -> bool:
+    """Gọi LLM tối thiểu — server local không phản hồi → False."""
     try:
         await llm.generate(
             "Bạn là hệ thống kiểm tra. Trả lời đúng một chữ: ok",
-            [{"role": "user", "parts": [{"text": "ping"}]}],
+            [{"role": "user", "content": "ping"}],
         )
         return True
     except Exception as exc:
-        if getattr(exc, "code", None) == 429:
-            return False
-        raise
+        print(f"⚠️ LLM local không phản hồi ({type(exc).__name__}): {exc}")
+        return False
 
 
 def _cancel_extractor_tasks() -> None:
@@ -149,11 +149,12 @@ async def cleanup() -> None:
 
 
 async def main() -> int:
-    if not settings.gemini_api_key:
-        print("❌ Thiếu GEMINI_API_KEY trong .env")
+    if not settings.llm_base_url:
+        print("❌ Thiếu LLM_BASE_URL trong .env")
         return 1
-    if not await probe_quota():
-        print("⏳ Quota Gemini chưa reset (429 RESOURCE_EXHAUSTED). Thử lại sau khi quota hằng ngày được cấp lại.")
+    if not await probe_llm():
+        print(f"⏳ LLM local chưa sẵn sàng — kiểm tra server tại {settings.llm_base_url} "
+              f"(Ollama: `ollama serve` + `ollama pull {settings.llm_model}`; hoặc LM Studio).")
         return 1
     try:
         await run_checks()
@@ -161,13 +162,13 @@ async def main() -> int:
         print(f"❌ E2E live thất bại: {exc}")
         return 1
     except Exception as exc:
-        if getattr(exc, "code", None) == 429:
-            print("⏳ Hết quota giữa chừng (429) — thử lại sau khi quota reset.")
+        if getattr(exc, "status_code", None) == 429:
+            print("⏳ Bị rate-limit (429) giữa chừng — thử lại sau.")
             return 1
         raise
     finally:
         await cleanup()
-    print("✅ E2E live PASS: hội thoại + memory + reminder đều hoạt động với Gemini thật. Đã dọn dữ liệu e2e-live.")
+    print("✅ E2E live PASS: hội thoại + memory + reminder đều hoạt động với LLM local. Đã dọn dữ liệu e2e-live.")
     return 0
 
 

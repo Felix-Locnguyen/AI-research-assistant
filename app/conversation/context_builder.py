@@ -13,8 +13,8 @@ def load_system_prompt(preferences: dict[str, str], memories: list[Memory] | Non
 
 def build_contents(history: list[Message], user_text: str) -> list[dict]:
     contents = [
-        {"role": "user" if msg.role == "user" else "model", "parts": [{"text": msg.content}]}
+        {"role": "user" if msg.role == "user" else "assistant", "content": msg.content}
         for msg in history
     ]
-    contents.append({"role": "user", "parts": [{"text": user_text}]})
+    contents.append({"role": "user", "content": user_text})
     return contents

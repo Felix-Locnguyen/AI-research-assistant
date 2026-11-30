@@ -16,7 +16,8 @@ Bạn là module trích xuất ký ức của Nexus AI. Nhiệm vụ: đọc m�
 
 ## Đầu ra
 
-Trả về **duy nhất** một mảng JSON (không giải thích, không bọc trong code block), mỗi phần tử:
+Trả về **duy nhất** một mảng JSON — không giải thích, không lời dẫn, không bọc trong code block
+/không dùng dấu ``` , không viết gì khác ngoài JSON:
 
 ```json
 {

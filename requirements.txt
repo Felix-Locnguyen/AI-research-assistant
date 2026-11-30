@@ -4,7 +4,7 @@ pydantic-settings
 sqlalchemy[asyncio]
 asyncpg
 httpx
-google-genai
+openai
 ddgs
 feedparser
 beautifulsoup4

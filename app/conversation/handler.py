@@ -1,5 +1,3 @@
-from google.genai import types
-
 from app.channels.base import IncomingMessage
 from app.conversation import tools
 from app.conversation.context_builder import HISTORY_LIMIT, build_contents, load_system_prompt
@@ -43,18 +41,19 @@ async def _reply(
         response = await llm.generate(
             system_prompt,
             contents,
-            tools=[tools.SAVE_PREFERENCE, tools.SAVE_MEMORY, tools.MANAGE_MEMORY, tools.RESEARCH, tools.REMINDER],
+            tools=tools.TOOLS,
         )
         if not response.function_calls:
             return response.text or ""
         # gửi kết quả tool ngược lại cho model để nó ra câu trả lời cuối
-        contents.append(response.candidates[0].content)
+        contents.append(
+            {
+                "role": "assistant",
+                "content": response.text or None,
+                "tool_calls": [{"name": call.name, "args": call.args} for call in response.function_calls],
+            }
+        )
         for call in response.function_calls:
             result = await tools.execute(call, user_id, session)
-            contents.append(
-                types.Content(
-                    role="user",  # API hiện tại không nhận role 'function'
-                    parts=[types.Part.from_function_response(name=call.name, response={"result": result})],
-                )
-            )
+            contents.append({"role": "tool", "name": call.name, "content": result})
     return "Xin lỗi, mình chưa xử lý được yêu cầu lần này."

@@ -6,7 +6,7 @@ from app.database.models import Base
 
 
 def _require_database_url() -> str:
-    """T66: fail-fast khi thiếu DATABASE_URL — cùng pattern llm.py GEMINI_API_KEY."""
+    """T66: fail-fast khi thiếu DATABASE_URL — cùng pattern llm.py LLM_BASE_URL."""
     if not settings.database_url:
         raise RuntimeError("Thiếu DATABASE_URL trong .env (xem .env.example)")
     return settings.database_url

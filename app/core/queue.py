@@ -61,8 +61,11 @@ def enqueue(message: IncomingMessage) -> None:
 
 
 def _is_rate_limited(exc: BaseException) -> bool:
-    """429 = quota Gemini: retry chỉ tốn thêm quota (đồng nhất triết lý llm.py:16)."""
-    return getattr(exc, "code", None) == 429
+    """429 = hết quota/rate-limit: retry chỉ tốn thêm thời gian (đồng nhất triết lý llm.py).
+
+    openai lib gắn status_code; lỗi kiểu cũ gắn code — check cả hai."""
+    code = getattr(exc, "status_code", None) or getattr(exc, "code", None)
+    return code == 429
 
 
 async def _retry(phase: str, message: IncomingMessage, op) -> object:

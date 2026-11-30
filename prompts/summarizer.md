@@ -11,7 +11,7 @@ Bạn là module tóm tắt nội dung của Nexus AI. Nhiệm vụ: đọc các
 
 ## Đầu ra
 
-Trả về **duy nhất** một mảng JSON, mỗi phần tử (không giải thích, không bọc code block):
+Trả về **duy nhất** một mảng JSON — không giải thích, không lời dẫn, không dùng dấu ```:
 
 ```json
 {

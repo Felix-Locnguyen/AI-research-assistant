@@ -11,7 +11,8 @@ Bạn là module tạo truy vấn tìm kiếm của Nexus AI. Nhiệm vụ: từ
 
 ## Đầu ra
 
-Trả về **duy nhất** một mảng JSON các chuỗi truy vấn (không giải thích, không bọc code block):
+Trả về **duy nhất** một mảng JSON các chuỗi truy vấn — không giải thích, không lời dẫn,
+không dùng dấu ```
 
 ```json
 ["truy vấn 1", "truy vấn 2", "truy vấn 3"]

@@ -8,6 +8,10 @@ services:
     environment:
       # env var THẮNG env_file trong pydantic-settings → trỏ host "db" trong network compose
       DATABASE_URL: postgresql+asyncpg://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/nexus_ai
+      # LLM local chạy trên HOST — container không thấy "localhost" của host
+      LLM_BASE_URL: http://host.docker.internal:11434/v1
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Ollama/LM Studio chạy trên host máy
     depends_on:
       db:
         condition: service_healthy
@@ -32,7 +36,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: nexus_ai
     ports:
-      - "127.0.0.1:5432:5432"   # chỉ expose local — an toàn hơn 0.0.0.0
+      - "127.0.0.1:5433:5432"   # 5432 đang được hệ thống host dùng; expose compose DB trên 5433
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:

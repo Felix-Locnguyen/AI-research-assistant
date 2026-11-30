@@ -1,179 +1,157 @@
 from datetime import UTC, datetime, timedelta
 
-from google.genai import types
-
 from app.agents.research import run_research
 from app.database.repository import UserRepository
 from app.memory.manager import MemoryManager
 from app.reminders import service as reminder_service
 
-SAVE_PREFERENCE = types.Tool(
-    function_declarations=[
-        {
-            "name": "save_user_preference",
-            "description": (
-                "Lưu một thông tin/sở thích của người dùng vào hồ sơ "
-                "để dùng lại ở các lần trò chuyện sau."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "key": {
-                        "type": "string",
-                        "description": "Tên thông tin, ví dụ: ten, thanh-pho, nganh-nghe",
-                    },
-                    "value": {"type": "string", "description": "Nội dung thông tin"},
-                },
-                "required": ["key", "value"],
-            },
-        }
-    ]
-)
 
-SAVE_MEMORY = types.Tool(
-    function_declarations=[
-        {
-            "name": "save_memory",
-            "description": (
-                "Ghi nhớ lâu dài một sự kiện hoặc thông tin cá nhân quan trọng của người dùng. "
-                "Tự gọi khi người dùng chia sẻ điều đáng nhớ (dự định, lịch sự kiện, thói quen...)."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "content": {"type": "string", "description": "Nội dung cần nhớ, 1 câu ngắn gọn"},
-                    "expires_in_days": {
-                        "type": "integer",
-                        "description": "Số ngày hết hạn; bỏ trống nếu nhớ vô thời hạn",
-                    },
-                },
-                "required": ["content"],
-            },
-        }
-    ]
-)
+def _tool(name: str, description: str, parameters: dict) -> dict:
+    """OpenAI function-calling tool dict (JSON-schema — dùng chung cho Ollama/LM Studio)."""
+    return {"type": "function", "function": {"name": name, "description": description, "parameters": parameters}}
 
-MANAGE_MEMORY = types.Tool(
-    function_declarations=[
-        {
-            "name": "list_memories",
-            "description": "Xem danh sách ký ức đang lưu của người dùng (kèm id) trước khi sửa hoặc xóa.",
-            "parameters": {"type": "object", "properties": {}},
-        },
-        {
-            "name": "update_memory",
-            "description": "Sửa nội dung hoặc thời hạn của một ký ức đã lưu theo id.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "memory_id": {"type": "integer", "description": "Id của ký ức cần sửa"},
-                    "content": {"type": "string", "description": "Nội dung mới"},
-                    "expires_in_days": {
-                        "type": "integer",
-                        "description": "Số ngày hết hạn mới; bỏ trống nếu nhớ vô thời hạn",
-                    },
-                },
-                "required": ["memory_id", "content"],
-            },
-        },
-        {
-            "name": "delete_memory",
-            "description": "Xóa một ký ức đã lưu theo id khi người dùng yêu cầu.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "memory_id": {"type": "integer", "description": "Id của ký ức cần xóa"},
-                },
-                "required": ["memory_id"],
-            },
-        },
-    ]
-)
 
-RESEARCH = types.Tool(
-    function_declarations=[
-        {
-            "name": "research",
-            "description": (
-                "Tìm kiếm, lọc và tổng hợp thông tin trên Internet về một chủ đề. "
-                "Dùng khi người dùng muốn tìm hiểu, so sánh hoặc cập nhật tin tức về chủ đề nào đó."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "topic": {
-                        "type": "string",
-                        "description": "Chủ đề hoặc câu hỏi cần nghiên cứu",
-                    },
-                    "feeds": {
-                        "type": "array",
-                        "items": {"type": "string"},
-                        "description": "Tùy chọn: danh sách URL nguồn RSS cần thu thập thêm",
-                    },
-                },
-                "required": ["topic"],
+SAVE_PREFERENCE = [_tool(
+    "save_user_preference",
+    "Lưu một thông tin/sở thích của người dùng vào hồ sơ để dùng lại ở các lần trò chuyện sau.",
+    {
+        "type": "object",
+        "properties": {
+            "key": {
+                "type": "string",
+                "description": "Tên thông tin, ví dụ: ten, thanh-pho, nganh-nghe",
             },
-        }
-    ]
-)
+            "value": {"type": "string", "description": "Nội dung thông tin"},
+        },
+        "required": ["key", "value"],
+    },
+)]
 
-REMINDER = types.Tool(
-    function_declarations=[
-        {
-            "name": "create_reminder",
-            "description": (
-                "Tạo lời nhắc cho người dùng. Tự gọi khi người dùng muốn được nhắc việc; "
-                "tự đọc thời gian từ tin nhắn và chuyển thành định dạng ISO 8601."
-            ),
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "text": {"type": "string", "description": "Nội dung cần nhắc"},
-                    "remind_at": {
-                        "type": "string",
-                        "description": "Thời gian nhắc, ISO 8601 theo giờ địa phương của người dùng, ví dụ 2026-01-01T08:00:00",
-                    },
-                    "repeat": {
-                        "type": "string",
-                        "enum": ["none", "daily", "weekly"],
-                        "description": "Kiểu lặp lại; bỏ trống nếu nhắc một lần",
-                    },
-                },
-                "required": ["text", "remind_at"],
+SAVE_MEMORY = [_tool(
+    "save_memory",
+    "Ghi nhớ lâu dài một sự kiện hoặc thông tin cá nhân quan trọng của người dùng. "
+    "Tự gọi khi người dùng chia sẻ điều đáng nhớ (dự định, lịch sự kiện, thói quen...).",
+    {
+        "type": "object",
+        "properties": {
+            "content": {"type": "string", "description": "Nội dung cần nhớ, 1 câu ngắn gọn"},
+            "expires_in_days": {
+                "type": "integer",
+                "description": "Số ngày hết hạn; bỏ trống nếu nhớ vô thời hạn",
             },
         },
+        "required": ["content"],
+    },
+)]
+
+MANAGE_MEMORY = [
+    _tool(
+        "list_memories",
+        "Xem danh sách ký ức đang lưu của người dùng (kèm id) trước khi sửa hoặc xóa.",
+        {"type": "object", "properties": {}},
+    ),
+    _tool(
+        "update_memory",
+        "Sửa nội dung hoặc thời hạn của một ký ức đã lưu theo id.",
         {
-            "name": "list_reminders",
-            "description": "Xem danh sách lời nhắc đang chờ của người dùng (kèm id) trước khi sửa hoặc xóa.",
-            "parameters": {"type": "object", "properties": {}},
-        },
-        {
-            "name": "update_reminder",
-            "description": "Sửa nội dung, thời gian hoặc kiểu lặp của một lời nhắc theo id.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "reminder_id": {"type": "integer", "description": "Id của lời nhắc cần sửa"},
-                    "text": {"type": "string", "description": "Nội dung mới"},
-                    "remind_at": {"type": "string", "description": "Thời gian mới, ISO 8601"},
-                    "repeat": {"type": "string", "enum": ["none", "daily", "weekly"]},
+            "type": "object",
+            "properties": {
+                "memory_id": {"type": "integer", "description": "Id của ký ức cần sửa"},
+                "content": {"type": "string", "description": "Nội dung mới"},
+                "expires_in_days": {
+                    "type": "integer",
+                    "description": "Số ngày hết hạn mới; bỏ trống nếu nhớ vô thời hạn",
                 },
-                "required": ["reminder_id"],
+            },
+            "required": ["memory_id", "content"],
+        },
+    ),
+    _tool(
+        "delete_memory",
+        "Xóa một ký ức đã lưu theo id khi người dùng yêu cầu.",
+        {
+            "type": "object",
+            "properties": {"memory_id": {"type": "integer", "description": "Id của ký ức cần xóa"}},
+            "required": ["memory_id"],
+        },
+    ),
+]
+
+RESEARCH = [_tool(
+    "research",
+    "Tìm kiếm, lọc và tổng hợp thông tin trên Internet về một chủ đề. "
+    "Dùng khi người dùng muốn tìm hiểu, so sánh hoặc cập nhật tin tức về chủ đề nào đó.",
+    {
+        "type": "object",
+        "properties": {
+            "topic": {
+                "type": "string",
+                "description": "Chủ đề hoặc câu hỏi cần nghiên cứu",
+            },
+            "feeds": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Tùy chọn: danh sách URL nguồn RSS cần thu thập thêm",
             },
         },
+        "required": ["topic"],
+    },
+)]
+
+REMINDER = [
+    _tool(
+        "create_reminder",
+        "Tạo lời nhắc cho người dùng. Tự gọi khi người dùng muốn được nhắc việc; "
+        "tự đọc thời gian từ tin nhắn và chuyển thành định dạng ISO 8601.",
         {
-            "name": "delete_reminder",
-            "description": "Xóa một lời nhắc theo id khi người dùng yêu cầu.",
-            "parameters": {
-                "type": "object",
-                "properties": {
-                    "reminder_id": {"type": "integer", "description": "Id của lời nhắc cần xóa"},
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "description": "Nội dung cần nhắc"},
+                "remind_at": {
+                    "type": "string",
+                    "description": "Thời gian nhắc, ISO 8601 theo giờ địa phương của người dùng, ví dụ 2026-01-01T08:00:00",
                 },
-                "required": ["reminder_id"],
+                "repeat": {
+                    "type": "string",
+                    "enum": ["none", "daily", "weekly"],
+                    "description": "Kiểu lặp lại; bỏ trống nếu nhắc một lần",
+                },
             },
+            "required": ["text", "remind_at"],
         },
-    ]
-)
+    ),
+    _tool(
+        "list_reminders",
+        "Xem danh sách lời nhắc đang chờ của người dùng (kèm id) trước khi sửa hoặc xóa.",
+        {"type": "object", "properties": {}},
+    ),
+    _tool(
+        "update_reminder",
+        "Sửa nội dung, thời gian hoặc kiểu lặp của một lời nhắc theo id.",
+        {
+            "type": "object",
+            "properties": {
+                "reminder_id": {"type": "integer", "description": "Id của lời nhắc cần sửa"},
+                "text": {"type": "string", "description": "Nội dung mới"},
+                "remind_at": {"type": "string", "description": "Thời gian mới, ISO 8601"},
+                "repeat": {"type": "string", "enum": ["none", "daily", "weekly"]},
+            },
+            "required": ["reminder_id"],
+        },
+    ),
+    _tool(
+        "delete_reminder",
+        "Xóa một lời nhắc theo id khi người dùng yêu cầu.",
+        {
+            "type": "object",
+            "properties": {"reminder_id": {"type": "integer", "description": "Id của lời nhắc cần xóa"}},
+            "required": ["reminder_id"],
+        },
+    ),
+]
+
+# Danh sách đầy đủ gửi cho model mỗi lượt hội thoại
+TOOLS = SAVE_PREFERENCE + SAVE_MEMORY + MANAGE_MEMORY + RESEARCH + REMINDER
 
 
 def _expires_at_from_days(days) -> datetime | None:

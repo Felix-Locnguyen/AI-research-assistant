@@ -1,7 +1,6 @@
 """Nghiên cứu: tạo truy vấn (T40), chạy pipeline tìm kiếm–lọc–tóm tắt, lưu bài (T46) và định dạng (T47)."""
 
 import asyncio
-import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -36,7 +35,7 @@ async def generate_queries(question: str, preferences: dict[str, str]) -> list[s
     contents = [{"role": "user", "parts": [{"text": f"Câu hỏi: {question}\nSở thích người dùng: {prefs}"}]}]
     try:
         response = await llm.generate(PROMPT_FILE.read_text(encoding="utf-8"), contents, response_schema=QUERY_SCHEMA)
-        queries = [str(q).strip() for q in json.loads(response.text or "[]") if str(q).strip()]
+        queries = [str(q).strip() for q in llm.loads_json(response.text or "[]") if str(q).strip()]
     except Exception:
         logger.exception("Lỗi khi tạo truy vấn, dùng câu hỏi gốc")
         queries = []

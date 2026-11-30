@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 
 # Hằng nút chỉnh ở đây (KHÔNG đưa vào config.py) — theo style llm.py / research.py
 LLM_MAX_CONCURRENT = 1
-LLM_MIN_INTERVAL_SECONDS = 0.2      # ≥0.2s giữa 2 lần gọi Gemini
+LLM_MIN_INTERVAL_SECONDS = 0.2      # ≥0.2s giữa 2 lần gọi LLM local
 SEARCH_MAX_CONCURRENT = 1
 SEARCH_MIN_INTERVAL_SECONDS = 1.0   # ≥1s giữa 2 lần DDGS
 

@@ -1,6 +1,6 @@
 """Trích xuất ký ức tự động sau mỗi lượt trò chuyện (T32).
 
-Chạy nền (fire-and-forget) để không tăng độ trễ phản hồi: gọi Gemini đọc
+Chạy nền (fire-and-forget) để không tăng độ trễ phản hồi: gọi LLM local đọc
 lượt trao đổi vừa kết thúc rồi lưu qua MemoryManager.
 """
 
@@ -54,8 +54,8 @@ async def extract(user_id: int, user_text: str, assistant_text: str) -> None:
     ]
     response = await llm.generate(_load_prompt(), contents, response_schema=RESPONSE_SCHEMA)
     try:
-        items = json.loads(response.text or "[]")
-    except (json.JSONDecodeError, TypeError):
+        items = llm.loads_json(response.text or "[]")
+    except json.JSONDecodeError:
         logger.warning("Extractor trả về JSON không hợp lệ: %r", response.text)
         return
     if not items:

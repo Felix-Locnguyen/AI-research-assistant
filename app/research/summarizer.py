@@ -47,8 +47,8 @@ async def summarize(articles: list[FetchedArticle], question: str) -> dict[int, 
 
     response = await llm.generate(_load_prompt(), contents, response_schema=RESPONSE_SCHEMA)
     try:
-        items = json.loads(response.text or "[]")
-    except (json.JSONDecodeError, TypeError):
+        items = llm.loads_json(response.text or "[]")
+    except json.JSONDecodeError:
         logger.warning("Summarizer trả về JSON không hợp lệ: %r", response.text)
         return {}
 
