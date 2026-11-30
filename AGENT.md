@@ -5,12 +5,13 @@
 Nexus AI là trợ lý AI cá nhân giao tiếp qua **trang chat local** (web, localhost): hội thoại có
 bộ nhớ dài hạn, nghiên cứu thông tin trên Internet, lời nhắc chủ động push qua SSE.
 
-**Stack:** FastAPI + uvicorn · PostgreSQL (SQLAlchemy 2.0 async + asyncpg) · Google Gemini
-(`google-genai`) · httpx · pydantic-settings. Docker Compose gồm app (`python:3.12-slim`) + `postgres:16`.
-Tracker công việc chính: **TASK.md** (T01–T69 theo 11 EPIC + EPIC 12 web local).
+**Stack:** FastAPI + uvicorn · PostgreSQL (SQLAlchemy 2.0 async + asyncpg) · **Local LLM qua
+OpenAI-compatible API** (`openai` lib → Ollama/LM Studio, Qwen2.5-7B-Instruct Q4_K_M) · httpx ·
+pydantic-settings. Docker Compose gồm app (`python:3.12-slim`) + `postgres:16`.
+Tracker công việc chính: **TASK.md** (T01–T77 theo 12 EPIC + EPIC 13 local LLM).
 
-> **Lịch sử:** dự án gốc dùng webhook Telegram/Zalo/Messenger + reverse proxy Caddy — đã **xóa hẳn**
-> (commit `c6ab6d3`), thay bằng kênh web local. EPIC 03/08 trong TASK.md được đánh dấu thay thế.
+> **Lịch sử:** (1) dự án gốc dùng webhook Telegram/Zalo/Messenger + Caddy — đã xóa (commit `c6ab6d3`);
+> (2) LLM backend gốc là Google Gemini (`google-genai`) — chuyển sang local LLM (EPIC 13).
 
 ## 2. Kiến trúc & luồng tin nhắn
 
@@ -23,7 +24,8 @@ Trang chat (GET / — app/static/index.html)
   worker (1 task): handle_message (retry ≤3, 429 → dead-letter ngay — T59)
       → UserRepository / MemoryManager / ConversationRepository (lịch sử 20 tin — T31)
       → retriever.retrieve (xếp hạng ký ức theo câu hỏi) + context_builder (prompts/assistant.md)
-      → llm.generate — vòng lặp tool tối đa 3 lượt (qua LLM_GATE — T60)
+      → llm.generate — OpenAI chat API tới local endpoint (Ollama/LM Studio), vòng lặp tool tối đa
+        3 lượt (qua LLM_GATE — T60)
            SAVE_PREFERENCE · SAVE_MEMORY · MANAGE_MEMORY · RESEARCH · REMINDER
       → lưu message → hub.publish(reply); extractor.spawn chạy nền (T32)
   scheduler nhắc đến hạn → notifier.notify → send_text("web") → hub.publish (T50/T51)
@@ -47,7 +49,7 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 | `reminders/` | `service` (CRUD + múi giờ + lặp), `notifier` (push qua SSE hub), `scheduler` (quét 60s) |
 | `research/` | `search` (ddgs), `collector` (fetch HTML + RSS), `filter` (trùng lặp/liên quan), `summarizer` |
 | `database/` | `models` (8 bảng) + `repository` (mỗi entity một repo, commit trong method) |
-| `core/` | `config` (pydantic-settings), `llm` (retry/backoff + `LLM_GATE`), `queue` (async queue + retry/dead-letter, T58–T59), `ratelimit` (`RateGate`, T60), `alert` (`ALERT_WEBHOOK_URL`, T69) |
+| `core/` | `config` (pydantic-settings), `llm` (AsyncOpenAI → local endpoint, retry/backoff + `LLM_GATE` + JSON helper), `queue` (async queue + retry/dead-letter, T58–T59), `ratelimit` (`RateGate`, T60), `alert` (`ALERT_WEBHOOK_URL`, T69) |
 
 ## 3. Trạng thái các EPIC
 
@@ -65,6 +67,7 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 | 10 | Testing & CI (T61–T64) | ✅ Xong (173 tests, CI GitHub Actions) |
 | 11 | Deployment & ops (T65–T69) | ✅ Xong (compose full-stack, fail-fast DATABASE_URL, /health, README, alert tùy chọn) |
 | 12 | Web local chat (thay EPIC 03/08) | ✅ Xong (POST /chat + SSE + history, xóa 3 kênh + Caddy) |
+| 13 | Local LLM — Qwen2.5-7B-Instruct (thay Gemini) | 🚧 Đang làm (T78–T85) |
 
 ## 4. Quy ước kỹ thuật (bắt buộc khi sửa code)
 
@@ -91,7 +94,7 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 ## 5. Chạy & kiểm chứng
 
 ```bash
-# .env cần: GEMINI_API_KEY (+ DATABASE_URL nếu host-run — xem .env.example)
+# .env cần: LLM_BASE_URL + LLM_MODEL (Ollama/LM Studio phải chạy) (+ DATABASE_URL nếu host-run)
 docker compose up -d --build   # app + Postgres; compose tự override DATABASE_URL → host `db`
 uvicorn app.main:app --reload   # host-run (cần Postgres local)
 curl localhost:8000/health      # 200 {status,db,queue,errors} / 503 degraded
@@ -109,18 +112,19 @@ curl localhost:8000/chat/history
 # REST API: đặt API_KEY trong .env rồi restart
 curl -H 'X-API-Key: YOUR_KEY' localhost:8000/api/stats
 
-# E2E live (ngoài CI, chờ quota Gemini — 429 → exit 1):
+# E2E live (ngoài CI — cần Ollama chạy + model đã pull):
 .venv/bin/python -m scripts.e2e_live
 ```
 
-Lưu ý: Gemini free-tier giới hạn ~20 request/ngày — test nhiều sẽ gặp `429 RESOURCE_EXHAUSTED`.
-Các pipeline đã có fallback: research suy giảm còn title+link, extractor nuốt lỗi, query-gen dùng
-câu hỏi gốc. Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — không cần live LLM.
+Lưu ý: LLM là **local** (Ollama/LM Studio) — server phải chạy trước khi chat; model mặc định
+`qwen2.5:7b` (Q4_K_M). Inference local chậm hơn cloud (timeout 120s). Các pipeline đã có fallback:
+research suy giảm còn title+link, extractor nuốt lỗi, query-gen dùng câu hỏi gốc.
+Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — không cần live LLM.
 
 ## 6. Việc còn lại & điểm đã biết
 
-- **Cả 12 EPIC (gồm web local) + REST API + hardening đã xong.** Việc lẻ: e2e live bước
-  **reminder** còn chờ quota Gemini (bước memory đã PASS live 2026-11-25; lần chạy sau đó trúng 429).
+- **Cả 12 EPIC đã xong; EPIC 13 (local LLM) đang làm.** Việc lẻ: e2e live chạy với Gemini cũ
+  đã PASS memory step (2026-11-25) — chuyển local LLM sẽ chạy lại e2e với Ollama.
 - **Web local (EPIC 12):** thay hoàn toàn Telegram/Zalo/Messenger + Caddy (commit `c6ab6d3`).
   Trang chat `GET /` (UI 1 file `app/static/index.html`), `POST /chat` → 202 (queue),
   `GET /chat/stream` = SSE (reply + lời nhắc, heartbeat 25s), `GET /chat/history`.
@@ -143,8 +147,9 @@ câu hỏi gốc. Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit te
   muốn LAN phải tự đổi ports + chấp nhận rủi ro); `database_url` mặc định `""` + fail-fast —
   mọi secret chỉ nằm trong `.env` (không commit).
 - **Giới hạn đã biết:** lời nhắc chủ động chỉ hiện khi tab chat đang mở (SSE) — đóng tab thì
-  không push (xem lại qua `/api/users/{id}/reminders`); Gemini free-tier ~20 req/ngày → 429
-  vào dead-letter ngay.
+  không push (xem lại qua `/api/users/{id}/reminders`); LLM local phải chạy (Ollama/LM Studio)
+  trước khi chat — server down → retry 3 lần rồi dead-letter; Qwen2.5-7B yếu hơn Gemini flash
+  (tool-calling + JSON cần prompt chặt hơn).
 - **Kiểm chứng đã chạy:** 173 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
-  curl `/chat` → 202 + SSE push; e2e live: quota probe + memory PASS với Gemini thật,
-  cleanup 0 rows — bước reminder chờ lần chạy sau (quota 20/ngày).
+  curl `/chat` → 202 + SSE push; e2e live với Gemini cũ: quota probe + memory PASS (2026-11-25) —
+  e2e với local LLM sẽ chạy lại sau khi code EPIC 13 xong.

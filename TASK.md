@@ -1,4 +1,4 @@
-TODO LIST - AI Assistant (FastAPI + Telegram/Zalo/Messenger)
+TODO LIST - AI Assistant (FastAPI + web local + local LLM)
 
 Priority: High / Medium / Low
 
@@ -41,6 +41,8 @@ Deliverable: Users can send messages and receive replies via Telegram.
 [x] T23 [Medium] Error Handling - handle send/receive errors
 EPIC 04 - AI Conversation
 
+⚠️ LLM backend chuyển từ Gemini → local LLM (EPIC 13) — interface giữ nguyên.
+
 Deliverable: AI understands requests, maintains conversations, and calls tools.
 
 [x] T24 [High] LLM Client - build the LLM API connection module
@@ -62,6 +64,8 @@ Deliverable: AI remembers preferences and reuses them in later sessions.
 [x] T36 [Medium] Memory Cleanup - handle expired and duplicate memories
 [x] T37 [Medium] Context Generation - generate Markdown context from stored data
 EPIC 06 - Research Agent
+
+⚠️ Query-gen + summarizer dùng Gemini → chuyển local LLM (EPIC 13).
 
 Deliverable: Users can ask the AI to search, filter, and synthesize information.
 
@@ -129,6 +133,7 @@ Sprint	Epics	Outcome
 6	08	Add Zalo and Messenger
 7	10 + 11	Testing, CI, deployment
 8	12	Web local chat (thay 03 + 08)
+9	13	Local LLM (thay Gemini)
 
 EPIC 12 - Web Local Chat (thay thế EPIC 03 + 08)
 
@@ -142,3 +147,16 @@ Deliverable: Giao tiếp hoàn toàn qua trang chat local (localhost) — không
 [x] T75 [Medium] Remove Caddy Proxy - xóa Caddyfile + service proxy; app chỉ bind 127.0.0.1:8000
 [x] T76 [High] Update Tests - xóa test webhook 3 kênh, thêm tests/test_web_chat.py (173 tests xanh)
 [x] T77 [Medium] Update Docs - README/AGENT/TASK phản ánh giao tiếp web local
+
+EPIC 13 - Local LLM (Qwen2.5-7B-Instruct Q4_K_M)
+
+Deliverable: Thay Gemini API bằng LLM local qua OpenAI-compatible endpoint — interface với app giữ nguyên.
+
+[ ] T78 [High] LLM Config - LLM_BASE_URL / LLM_MODEL / LLM_API_KEY / LLM_TIMEOUT_SECONDS trong .env
+[ ] T79 [High] OpenAI Client - viết lại app/core/llm.py (AsyncOpenAI + retry + JSON helper + LLMResponse)
+[ ] T80 [High] Tool Schema - app/conversation/tools.py: 5 tool → OpenAI function-calling format
+[ ] T81 [High] Message Format - context_builder + handler theo OpenAI chat messages (tool_calls/tool)
+[ ] T82 [Medium] Robust JSON Parsing - strip code-fence cho extractor/summarizer/research
+[ ] T83 [Medium] Prompts cho Qwen2.5 - sửa 4 prompts (tool-call rõ hơn, CHỈ JSON)
+[ ] T84 [High] Error Handling - timeout/connection-refused retry; queue.py check status_code 429
+[ ] T85 [High] Tests & Docs - cập nhật test_llm/test_conversation/test_ratelimit + e2e_live + README/AGENT
