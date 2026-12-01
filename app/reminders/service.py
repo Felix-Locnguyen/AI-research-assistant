@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Reminder
 from app.database.repository import ReminderRepository, UserRepository
+from app.mail import planner
 
 DEFAULT_TIMEZONE = "Asia/Ho_Chi_Minh"
 REPEATS = {"none", "daily", "weekly"}
@@ -62,7 +63,13 @@ async def create_reminder(
     remind_at = parse_remind_at(remind_at_raw, tz)
     if remind_at <= datetime.now(UTC).replace(tzinfo=None):
         raise ValueError("Thời gian nhắc phải ở tương lai")
-    return await ReminderRepository(session).add(user_id, text, remind_at, repeat)
+    reminder = await ReminderRepository(session).add(user_id, text, remind_at, repeat)
+    # EPIC 14: sinh hàng đợi email cho occurrence này (email tắt → scheduler tự skipped)
+    prefs = await UserRepository(session).get_preferences(user_id)
+    await planner.schedule_occurrence(
+        session, user_id=user_id, reminder_id=reminder.id, occurrence=remind_at, prefs=prefs
+    )
+    return reminder
 
 
 async def list_reminders(session: AsyncSession, user_id: int) -> list[Reminder]:
@@ -85,7 +92,16 @@ async def update_reminder(
             raise ValueError("Thời gian nhắc phải ở tương lai")
     if repeat is not None and repeat not in REPEATS:
         raise ValueError(f"Kiểu lặp không hợp lệ: {repeat!r}. Dùng none/daily/weekly.")
-    return await ReminderRepository(session).update(user_id, reminder_id, text, remind_at, repeat)
+    reminder = await ReminderRepository(session).update(user_id, reminder_id, text, remind_at, repeat)
+    # EPIC 14: đổi lịch → dựng lại hàng đợi email từ remind_at mới (bỏ qua nếu đã quá hạn)
+    await planner.void_pending(session, reminder_id)
+    if reminder.remind_at > datetime.now(UTC).replace(tzinfo=None):
+        prefs = await UserRepository(session).get_preferences(user_id)
+        await planner.schedule_occurrence(
+            session, user_id=user_id, reminder_id=reminder.id,
+            occurrence=reminder.remind_at, prefs=prefs,
+        )
+    return reminder
 
 
 async def delete_reminder(session: AsyncSession, user_id: int, reminder_id: int) -> bool:

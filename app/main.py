@@ -15,6 +15,7 @@ from app.core import alert
 from app.core import queue
 from app.database.connection import SessionLocal, init_db
 from app.database.repository import MemoryRepository
+from app.mail.routes import router as mail_router
 from app.reminders import scheduler
 
 logging.basicConfig(
@@ -74,6 +75,7 @@ def create_app() -> FastAPI:
     application = FastAPI(title=settings.app_name, lifespan=lifespan)
     application.include_router(web_router)
     application.include_router(api_router)
+    application.include_router(mail_router)   # EPIC 14: /mail/act + /notifications/settings
 
     @application.middleware("http")
     async def log_requests(request: Request, call_next):

@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, func
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -66,6 +66,29 @@ class Reminder(Base):
     remind_at: Mapped[datetime] = mapped_column(DateTime)
     repeat: Mapped[str] = mapped_column(String(16), default="none")  # none / daily / weekly (T52)
     is_done: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+
+
+class EmailOutbox(Base):
+    """Hàng đợi email nhắc nhở (EPIC 14).
+
+    UNIQUE(reminder_id, occurrence, kind) = chốt chống gửi trùng (restart/lặp không nhân bản).
+    Trạng thái: pending → sending → sent / failed (+ skipped khi user tắt email).
+    """
+
+    __tablename__ = "email_outbox"
+    __table_args__ = (UniqueConstraint("reminder_id", "occurrence", "kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    reminder_id: Mapped[int] = mapped_column(ForeignKey("reminders.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(8))            # lead (nhắc trước) / fire (đến hạn)
+    occurrence: Mapped[datetime] = mapped_column(DateTime)  # mốc remind_at (naive-UTC) mà email này thuộc về
+    send_at: Mapped[datetime] = mapped_column(DateTime)     # thời điểm gửi = occurrence − lead
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    last_error: Mapped[str | None] = mapped_column(String(255))
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime)
     created_at: Mapped[datetime] = mapped_column(server_default=func.now())
 
 

@@ -61,11 +61,40 @@
     color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
   }
   button:disabled { opacity: .5; cursor: default; }
+  /* ── Panel cài đặt thông báo (EPIC 14) ── */
+  .hidden { display: none !important; }
+  #settings {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
+    display: flex; align-items: center; justify-content: center; z-index: 10;
+  }
+  .panel-box {
+    background: var(--panel); border-radius: 16px; padding: 20px;
+    width: min(430px, 92vw); display: flex; flex-direction: column; gap: 12px;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, .25);
+  }
+  .panel-box h2 { margin: 0; font-size: 16px; }
+  .panel-box label { display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+  .panel-box label.row { flex-direction: row; align-items: center; justify-content: space-between; }
+  .panel-box select {
+    padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+    font-size: 14px; background: var(--bg); outline: none; color: var(--text);
+  }
+  input[type="checkbox"] { width: auto; flex: none; accent-color: var(--me); }
+  .panel-actions { display: flex; gap: 8px; align-items: center; margin-top: 4px; }
+  .ghost { background: #eef0f3; color: var(--text); }
+  #s-msg { font-size: 13px; color: #16a34a; }
+  #s-msg.err { color: #dc2626; }
+  .warn {
+    background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412;
+    font-size: 12.5px; border-radius: 8px; padding: 8px 10px; margin: 0;
+  }
+  #settingsBtn { padding: 4px 9px; font-size: 15px; background: transparent; color: var(--text); }
 </style>
 </head>
 <body>
 <header>
   <h1>🤖 Nexus AI — Trợ lý local</h1>
+  <button id="settingsBtn" title="Cài đặt thông báo" type="button">⚙️</button>
   <span id="conn">đang kết nối…</span>
 </header>
 
@@ -75,6 +104,46 @@
   <input id="input" placeholder="Nhắn cho trợ lý…" maxlength="4000" required>
   <button id="send" type="submit">Gửi</button>
 </form>
+
+<!-- ── Panel cài đặt thông báo (EPIC 14) ── -->
+<div id="settings" class="hidden">
+  <div class="panel-box">
+    <h2>⚙️ Cài đặt thông báo</h2>
+    <label>Email nhận nhắc nhở
+      <input id="s-email" type="email" placeholder="ban@example.com" maxlength="254">
+    </label>
+    <label class="row">Nhận email nhắc nhở <input id="s-enabled" type="checkbox"></label>
+    <label>Nhắc trước khi tới hạn
+      <select id="s-lead">
+        <option value="0">Đúng giờ (không nhắc trước)</option>
+        <option value="15">15 phút</option>
+        <option value="30">30 phút</option>
+        <option value="60">1 giờ</option>
+        <option value="1440">1 ngày</option>
+      </select>
+    </label>
+    <label>Khung giờ được phép gửi
+      <input id="s-window" placeholder="08:00-21:00 (để trống = mọi giờ)" maxlength="11">
+    </label>
+    <label>Múi giờ
+      <select id="s-tz">
+        <option>Asia/Ho_Chi_Minh</option>
+        <option>Asia/Tokyo</option>
+        <option>Asia/Bangkok</option>
+        <option>Asia/Singapore</option>
+        <option>Europe/London</option>
+        <option>America/New_York</option>
+        <option>UTC</option>
+      </select>
+    </label>
+    <p id="s-warn" class="warn hidden">⚠️ Server chưa cấu hình SMTP (.env <code>SMTP_HOST</code>) — email sẽ gửi sau khi bạn cấu hình.</p>
+    <div class="panel-actions">
+      <button id="s-save" type="button">Lưu</button>
+      <button id="s-close" class="ghost" type="button">Đóng</button>
+      <span id="s-msg"></span>
+    </div>
+  </div>
+</div>
 
 <script>
 const messagesEl = document.getElementById("messages");
@@ -163,6 +232,80 @@ function connect() {
     hideTyping();
   };
 }
+
+// ── Cài đặt thông báo (EPIC 14) ──
+const settingsEl = document.getElementById("settings");
+const sEmail = document.getElementById("s-email");
+const sEnabled = document.getElementById("s-enabled");
+const sLead = document.getElementById("s-lead");
+const sWindow = document.getElementById("s-window");
+const sTz = document.getElementById("s-tz");
+const sMsg = document.getElementById("s-msg");
+const sWarn = document.getElementById("s-warn");
+
+function _ensureOption(select, value, label) {
+  if (![...select.options].some((o) => o.value === value)) {
+    const opt = document.createElement("option");
+    opt.value = value; opt.textContent = label;
+    select.appendChild(opt);
+  }
+}
+
+async function loadSettings() {
+  try {
+    const res = await fetch("/notifications/settings");
+    if (!res.ok) return;
+    const s = await res.json();
+    sEmail.value = s.email || "";
+    sEnabled.checked = !!s.enabled;
+    _ensureOption(sLead, String(s.lead_minutes), s.lead_minutes + " phút");
+    sLead.value = String(s.lead_minutes);
+    sWindow.value = s.window || "";
+    _ensureOption(sTz, s.timezone, s.timezone);
+    sTz.value = s.timezone;
+    sWarn.classList.toggle("hidden", !!s.smtp_configured);
+  } catch (e) { /* server chưa sẵn sàng — bỏ qua */ }
+}
+
+document.getElementById("settingsBtn").addEventListener("click", async () => {
+  settingsEl.classList.remove("hidden");
+  sMsg.textContent = ""; sMsg.classList.remove("err");
+  await loadSettings();
+});
+document.getElementById("s-close").addEventListener("click", () => settingsEl.classList.add("hidden"));
+settingsEl.addEventListener("click", (e) => {
+  if (e.target === settingsEl) settingsEl.classList.add("hidden");   // click nền = đóng
+});
+
+document.getElementById("s-save").addEventListener("click", async () => {
+  sMsg.textContent = ""; sMsg.classList.remove("err");
+  const payload = {
+    email: sEmail.value.trim(),
+    enabled: sEnabled.checked,
+    lead_minutes: parseInt(sLead.value, 10),
+    window: sWindow.value.trim(),
+    timezone: sTz.value,
+  };
+  try {
+    const res = await fetch("/notifications/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      sMsg.textContent = err.detail || ("Lỗi " + res.status);
+      sMsg.classList.add("err");
+      return;
+    }
+    const s = await res.json();
+    sWarn.classList.toggle("hidden", !!s.smtp_configured);
+    sMsg.textContent = "Đã lưu ✓";
+  } catch (e) {
+    sMsg.textContent = "Không kết nối được máy chủ.";
+    sMsg.classList.add("err");
+  }
+});
 
 loadHistory();
 connect();

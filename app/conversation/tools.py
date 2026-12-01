@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 from app.agents.research import run_research
 from app.database.repository import UserRepository
+from app.mail import settings_service
 from app.memory.manager import MemoryManager
 from app.reminders import service as reminder_service
 
@@ -151,7 +152,26 @@ REMINDER = [
 ]
 
 # Danh sách đầy đủ gửi cho model mỗi lượt hội thoại
-TOOLS = SAVE_PREFERENCE + SAVE_MEMORY + MANAGE_MEMORY + RESEARCH + REMINDER
+NOTIFICATION_SETTINGS = [_tool(
+    "update_notification_settings",
+    "Cài đặt nhận email nhắc nhở: bật/tắt, địa chỉ email, mốc nhắc trước, khung giờ gửi, múi giờ. "
+    "Chỉ truyền field người dùng muốn đổi — field bỏ qua sẽ giữ nguyên giá trị cũ.",
+    {
+        "type": "object",
+        "properties": {
+            "email": {"type": "string", "description": "Địa chỉ email nhận nhắc nhở; chuỗi rỗng để xóa"},
+            "enabled": {"type": "boolean", "description": "true = bật email nhắc nhở, false = tắt"},
+            "lead_minutes": {"type": "integer", "description": "Nhắc trước N phút khi tới hạn (0–10080); 0 = gửi đúng giờ"},
+            "window": {
+                "type": "string",
+                "description": "Khung giờ được phép gửi 'HH:MM-HH:MM', rỗng = mọi giờ, ví dụ 08:00-21:00",
+            },
+            "timezone": {"type": "string", "description": "Múi giờ IANA, ví dụ Asia/Ho_Chi_Minh"},
+        },
+    },
+)]
+
+TOOLS = SAVE_PREFERENCE + SAVE_MEMORY + MANAGE_MEMORY + RESEARCH + REMINDER + NOTIFICATION_SETTINGS
 
 
 def _expires_at_from_days(days) -> datetime | None:
@@ -251,4 +271,39 @@ async def execute(
         reminder_id = int(call.args.get("reminder_id", 0))
         deleted = await reminder_service.delete_reminder(session, user_id, reminder_id)
         return f"Đã xóa lời nhắc id={reminder_id}." if deleted else f"Không tìm thấy lời nhắc id={reminder_id}."
+    if call.name == "update_notification_settings":
+        return await _update_notification_settings(call, session, user_id)
     return f"Không tồn tại tool: {call.name}"
+
+
+async def _update_notification_settings(call, session, user_id: int) -> str:
+    """Partial update cài đặt email (EPIC 14) — field None = giữ nguyên."""
+    lead = call.args.get("lead_minutes")
+    if lead is not None:
+        try:
+            lead = int(lead)
+        except (TypeError, ValueError):
+            return "mốc nhắc trước phải là số nguyên (đơn vị phút)."
+    enabled = call.args.get("enabled")
+    if isinstance(enabled, str):                     # model hay trả chuỗi thay boolean
+        enabled = enabled.strip().lower() in ("true", "1", "yes", "bật")
+    try:
+        result = await settings_service.update_settings(
+            session,
+            user_id,
+            email=call.args.get("email"),
+            enabled=enabled,
+            lead_minutes=lead,
+            window=call.args.get("window"),
+            timezone=call.args.get("timezone"),
+        )
+    except ValueError as exc:
+        return f"Không lưu được cài đặt: {exc}"
+    lines = [f"Đã lưu cài đặt thông báo (email đang {'BẬT' if result['enabled'] else 'TẮT'}):"]
+    lines.append(f"- Nhận email: {result['email'] or 'chưa đặt địa chỉ'}")
+    lines.append(f"- Nhắc trước: {result['lead_minutes']} phút")
+    lines.append(f"- Khung giờ gửi: {result['window'] or 'mọi giờ'}")
+    lines.append(f"- Múi giờ: {result['timezone']}")
+    if not result["smtp_configured"]:
+        lines.append("⚠️ Server chưa cấu hình SMTP (.env SMTP_HOST) — email sẽ gửi sau khi cấu hình.")
+    return "\n".join(lines)
