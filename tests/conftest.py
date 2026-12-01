@@ -149,7 +149,7 @@ def _skip_db_without_postgres(request):
 
 _TABLES = (
     "users", "user_preferences", "conversations", "messages",
-    "memories", "reminders", "subscriptions", "articles",
+    "memories", "reminders", "email_outbox", "subscriptions", "articles",
 )  # đúng Base.metadata — TRUNCATE ... CASCADE tự lo FK
 
 

@@ -20,7 +20,7 @@ from app.channels.base import IncomingMessage
 from app.conversation.handler import handle_message
 from app.core import llm
 from app.core.config import settings
-from app.database.connection import SessionLocal
+from app.database.connection import SessionLocal, init_db
 from app.database.models import (
     Article,
     Conversation,
@@ -156,6 +156,7 @@ async def main() -> int:
         print(f"⏳ LLM local chưa sẵn sàng — kiểm tra server tại {settings.llm_base_url} "
               f"(Ollama: `ollama serve` + `ollama pull {settings.llm_model}`; hoặc LM Studio).")
         return 1
+    await init_db()   # create_all idempotent — chắc chắn có bảng mới (vd email_outbox)
     try:
         await run_checks()
     except AssertionError as exc:

@@ -72,7 +72,7 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 | 11 | Deployment & ops (T65–T69) | ✅ Xong (compose full-stack, fail-fast DATABASE_URL, /health, README, alert tùy chọn) |
 | 12 | Web local chat (thay EPIC 03/08) | ✅ Xong (POST /chat + SSE + history, xóa 3 kênh + Caddy) |
 | 13 | Local LLM — Qwen2.5-7B-Instruct (thay Gemini) | ✅ Xong (T78–T85: AsyncOpenAI + Ollama/LM Studio, 190 tests) |
-| 14 | Email nhắc nhở (outbox + cài đặt người dùng) | 🚧 Đang làm (T86–T96) |
+| 14 | Email nhắc nhở (outbox + cài đặt người dùng) | ✅ Xong (T86–T96: outbox + mailer + HMAC + settings + UI, 243 tests) |
 
 ## 4. Quy ước kỹ thuật (bắt buộc khi sửa code)
 
@@ -129,8 +129,15 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
 
 ## 6. Việc còn lại & điểm đã biết
 
-- **Cả 13 EPIC đã xong.** E2E live (`scripts/e2e_live`) **PASS với Ollama + `qwen2.5:7b`**
+- **Cả 14 EPIC đã xong.** E2E live (`scripts/e2e_live`) **PASS với Ollama + `qwen2.5:7b`**
   (2026-11-30): memory + reminder đều chạy qua tool-calling thật, cleanup 0 rows.
+- **Email nhắc nhở (EPIC 14):** hàng đợi `email_outbox` (UNIQUE chống trùng,
+  `pending→sending→sent/failed/skipped`, max 3 lần thử) + `app/core/mailer.py` (SMTP stdlib
+  qua `to_thread`, template giờ theo tz user) + link hành động HMAC (`GET /mail/act`, 90 ngày).
+  Cài đặt ở 2 bề mặt: tool `update_notification_settings` + section ⚙️ trang chat
+  (`GET/PUT /notifications/settings`). Khung giờ `window` → dời sang đầu window kế tiếp.
+  Tắt mềm = để trống `SMTP_HOST` (giống `ALERT_WEBHOOK_URL`); verify gửi mail thật chờ
+  SMTP credentials (Gmail App Password) — unit test mock SMTP.
 - **Web local (EPIC 12):** thay hoàn toàn Telegram/Zalo/Messenger + Caddy (commit `c6ab6d3`).
   Trang chat `GET /` (UI 1 file `app/static/index.html`), `POST /chat` → 202 (queue),
   `GET /chat/stream` = SSE (reply + lời nhắc, heartbeat 25s), `GET /chat/history`.
@@ -143,8 +150,9 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
   app chỉ `127.0.0.1:8000` — web chat không auth), `DATABASE_URL` fail-fast khi trống,
   `/health` 200/503 + queue stats + error counter, README tiếng Việt,
   alert tùy chọn `ALERT_WEBHOOK_URL` (500 + dead-letter).
-- **Test:** 190 tests (viết lại `test_llm` cho OpenAI client: retry/parse/`_build_messages`,
-  +17 test mới) — CI `.github/workflows/ci.yml` (Python 3.12 + postgres:16 service, job docker-build).
+- **Test:** 243 tests (EPIC 14 thêm `test_mailer`/`test_outbox`/`test_mail_routes` +53 test;
+  trước đó 190 với `test_llm` OpenAI client) — CI `.github/workflows/ci.yml`
+  (Python 3.12 + postgres:16 service, job docker-build).
   Lưu ý: `LLM_GATE` trong `llm.py` từng bị mất trong commit `a709840` → đã khôi phục ở đầu EPIC 10.
 - **Queue (EPIC 09):** in-memory — mất job đang chờ khi restart (`POST /chat` đã trả 202 nên
   không redeliver; queue đầy → 503); 1 worker FIFO (giữ thứ tự hội thoại);
@@ -153,9 +161,12 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
   muốn LAN phải tự đổi ports + chấp nhận rủi ro); `database_url` mặc định `""` + fail-fast —
   mọi secret chỉ nằm trong `.env` (không commit).
 - **Giới hạn đã biết:** lời nhắc chủ động chỉ hiện khi tab chat đang mở (SSE) — đóng tab thì
-  không push (xem lại qua `/api/users/{id}/reminders`); LLM local phải chạy (Ollama/LM Studio)
+  không push (xem lại qua `/api/users/{id}/reminders`); email bù đắp khi đã cấu hình SMTP +
+  bật cài đặt (outbox chờ gửi khi chưa cấu hình — không mất, không spam);
+  LLM local phải chạy (Ollama/LM Studio)
   trước khi chat — server down → retry 3 lần rồi dead-letter; Qwen2.5-7B yếu hơn Gemini flash
   (tool-calling + JSON cần prompt chặt hơn).
-- **Kiểm chứng đã chạy:** 190 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
+- **Kiểm chứng đã chạy:** 243 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
   curl `/chat` → 202 + SSE push; **e2e live PASS với Ollama + qwen2.5:7b** (2026-11-30) —
-  retry/dead-letter cũng đã test thật khi server LLM tắt.
+  retry/dead-letter cũng đã test thật khi server LLM tắt; email unit-test mock SMTP
+  (live-test gửi mail thật chờ credentials).

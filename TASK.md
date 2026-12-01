@@ -168,14 +168,14 @@ EPIC 14 - Email Nhắc Nhở
 
 Deliverable: Gửi lời nhắc qua email theo cài đặt người dùng — đúng thời điểm, chống gửi trùng, retry có giới hạn, kèm link hành động.
 
-[ ] T86 [High] Email Config - SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS + APP_BASE_URL + MAIL_TOKEN_SECRET trong .env
-[ ] T87 [High] Outbox Model - bảng email_outbox (kind lead/fire, occurrence, send_at, status, attempts, UNIQUE chống trùng)
-[ ] T88 [High] Mailer - app/core/mailer.py: smtplib qua to_thread + template HTML/text (giờ theo tz user, nút hành động)
-[ ] T89 [High] Action Links - HMAC token + GET /mail/act (done / cancel / disable email)
-[ ] T90 [High] Outbox Planner - sinh row khi CRUD reminder, replan khi đổi cài đặt, clamp theo khung giờ
-[ ] T91 [High] Scheduler Email - quét due; pending→sending→sent/failed (max 3 lần thử); repeat sinh occurrence kế tiếp
-[ ] T92 [Medium] Settings API - GET/PUT /notifications/settings (web router, validation email/window/lead)
-[ ] T93 [Medium] Chat Tool - tool update_notification_settings + prompts/assistant.md
-[ ] T94 [Medium] Web UI - section "Cài đặt thông báo" trong app/static/index.html
-[ ] T95 [High] Tests - test_mailer/test_outbox/test_mail_routes + cập nhật scheduler/reminders (~215+ tests)
-[ ] T96 [Medium] Docs - README/AGENT/.env.example (SMTP, Gmail App Password, giới hạn)
+[x] T86 [High] Email Config - SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS + APP_BASE_URL + MAIL_TOKEN_SECRET trong .env
+[x] T87 [High] Outbox Model - bảng email_outbox (kind lead/fire, occurrence, send_at, status, attempts, UNIQUE chống trùng)
+[x] T88 [High] Mailer - app/core/mailer.py: smtplib qua to_thread + template HTML/text (giờ theo tz user, nút hành động)
+[x] T89 [High] Action Links - HMAC token + GET /mail/act (done / cancel / disable email)
+[x] T90 [High] Outbox Planner - sinh row khi CRUD reminder, replan khi đổi cài đặt, clamp theo khung giờ
+[x] T91 [High] Scheduler Email - quét due; pending→sending→sent/failed (max 3 lần thử); repeat sinh occurrence kế tiếp
+[x] T92 [Medium] Settings API - GET/PUT /notifications/settings (web router, validation email/window/lead)
+[x] T93 [Medium] Chat Tool - tool update_notification_settings + prompts/assistant.md
+[x] T94 [Medium] Web UI - section "Cài đặt thông báo" trong app/static/index.html
+[x] T95 [High] Tests - test_mailer/test_outbox/test_mail_routes + cập nhật scheduler/reminders (~215+ tests)
+[x] T96 [Medium] Docs - README/AGENT/.env.example (SMTP, Gmail App Password, giới hạn)
