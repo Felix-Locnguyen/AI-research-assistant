@@ -1,4 +1,4 @@
-TODO LIST - AI Assistant (FastAPI + web local + local LLM)
+TODO LIST - AI Assistant (FastAPI + web local + local LLM + email)
 
 Priority: High / Medium / Low
 
@@ -81,6 +81,8 @@ Deliverable: Users can ask the AI to search, filter, and synthesize information.
 [x] T47 [High] Research Result Formatter - format research results
 EPIC 07 - Reminder System
 
+⚠️ Kênh gửi thêm email (EPIC 14) — SSE hiện tại giữ nguyên.
+
 Deliverable: Users receive notifications at the scheduled time.
 
 [x] T48 [High] Reminder CRUD - create, view, edit, delete reminders
@@ -134,6 +136,7 @@ Sprint	Epics	Outcome
 7	10 + 11	Testing, CI, deployment
 8	12	Web local chat (thay 03 + 08)
 9	13	Local LLM (thay Gemini)
+10	14	Nhắc nhở qua email
 
 EPIC 12 - Web Local Chat (thay thế EPIC 03 + 08)
 
@@ -160,3 +163,19 @@ Deliverable: Thay Gemini API bằng LLM local qua OpenAI-compatible endpoint —
 [x] T83 [Medium] Prompts cho Qwen2.5 - sửa 4 prompts (tool-call rõ hơn, CHỈ JSON)
 [x] T84 [High] Error Handling - timeout/connection-refused retry; queue.py check status_code 429
 [x] T85 [High] Tests & Docs - cập nhật test_llm/test_conversation/test_ratelimit + e2e_live + README/AGENT (190 tests xanh)
+
+EPIC 14 - Email Nhắc Nhở
+
+Deliverable: Gửi lời nhắc qua email theo cài đặt người dùng — đúng thời điểm, chống gửi trùng, retry có giới hạn, kèm link hành động.
+
+[ ] T86 [High] Email Config - SMTP_HOST/PORT/USER/PASSWORD/FROM/USE_TLS + APP_BASE_URL + MAIL_TOKEN_SECRET trong .env
+[ ] T87 [High] Outbox Model - bảng email_outbox (kind lead/fire, occurrence, send_at, status, attempts, UNIQUE chống trùng)
+[ ] T88 [High] Mailer - app/core/mailer.py: smtplib qua to_thread + template HTML/text (giờ theo tz user, nút hành động)
+[ ] T89 [High] Action Links - HMAC token + GET /mail/act (done / cancel / disable email)
+[ ] T90 [High] Outbox Planner - sinh row khi CRUD reminder, replan khi đổi cài đặt, clamp theo khung giờ
+[ ] T91 [High] Scheduler Email - quét due; pending→sending→sent/failed (max 3 lần thử); repeat sinh occurrence kế tiếp
+[ ] T92 [Medium] Settings API - GET/PUT /notifications/settings (web router, validation email/window/lead)
+[ ] T93 [Medium] Chat Tool - tool update_notification_settings + prompts/assistant.md
+[ ] T94 [Medium] Web UI - section "Cài đặt thông báo" trong app/static/index.html
+[ ] T95 [High] Tests - test_mailer/test_outbox/test_mail_routes + cập nhật scheduler/reminders (~215+ tests)
+[ ] T96 [Medium] Docs - README/AGENT/.env.example (SMTP, Gmail App Password, giới hạn)

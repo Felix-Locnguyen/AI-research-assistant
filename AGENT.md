@@ -3,12 +3,13 @@
 ## 1. Tổng quan
 
 Nexus AI là trợ lý AI cá nhân giao tiếp qua **trang chat local** (web, localhost): hội thoại có
-bộ nhớ dài hạn, nghiên cứu thông tin trên Internet, lời nhắc chủ động push qua SSE.
+bộ nhớ dài hạn, nghiên cứu thông tin trên Internet, lời nhắc chủ động push qua SSE **và qua email**.
 
 **Stack:** FastAPI + uvicorn · PostgreSQL (SQLAlchemy 2.0 async + asyncpg) · **Local LLM qua
-OpenAI-compatible API** (`openai` lib → Ollama/LM Studio, Qwen2.5-7B-Instruct Q4_K_M) · httpx ·
-pydantic-settings. Docker Compose gồm app (`python:3.12-slim`) + `postgres:16`.
-Tracker công việc chính: **TASK.md** (T01–T85 theo 13 EPIC).
+OpenAI-compatible API** (`openai` lib → Ollama/LM Studio, Qwen2.5-7B-Instruct Q4_K_M) ·
+SMTP stdlib (email nhắc nhở, tùy chọn) · httpx · pydantic-settings. Docker Compose gồm app
+(`python:3.12-slim`) + `postgres:16`.
+Tracker công việc chính: **TASK.md** (T01–T96 theo 14 EPIC).
 
 > **Lịch sử:** (1) dự án gốc dùng webhook Telegram/Zalo/Messenger + Caddy — đã xóa (commit `c6ab6d3`);
 > (2) LLM backend gốc là Google Gemini (`google-genai`) — chuyển sang local LLM (EPIC 13).
@@ -29,6 +30,8 @@ Trang chat (GET / — app/static/index.html)
            SAVE_PREFERENCE · SAVE_MEMORY · MANAGE_MEMORY · RESEARCH · REMINDER
       → lưu message → hub.publish(reply); extractor.spawn chạy nền (T32)
   scheduler nhắc đến hạn → notifier.notify → send_text("web") → hub.publish (T50/T51)
+  scheduler + quét email_outbox (send_at ≤ now, status=pending) → mailer.send qua SMTP
+    (pending→sending→sent/failed, max 3 lần thử, chống trùng bằng UNIQUE — EPIC 14)
 ```
 
 **SSE hub** (`app/channels/web.py`): in-process, mỗi tab 1 `asyncio.Queue`, publish bắn mọi tab,
@@ -47,9 +50,10 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 | `agents/research.py` | Pipeline nghiên cứu: tạo truy vấn → tìm kiếm → lọc → tóm tắt → lưu → định dạng |
 | `memory/` | `manager` (validate/CRUD/markdown), `retriever` (token-ranking), `extractor` (trích xuất nền) |
 | `reminders/` | `service` (CRUD + múi giờ + lặp), `notifier` (push qua SSE hub), `scheduler` (quét 60s) |
+| `mail/` | EPIC 14: `planner` (email_outbox: sinh/replan/clamp khung giờ), `tokens` (HMAC link hành động), `routes` (`/mail/act`, `/notifications/settings`) |
 | `research/` | `search` (ddgs), `collector` (fetch HTML + RSS), `filter` (trùng lặp/liên quan), `summarizer` |
 | `database/` | `models` (8 bảng) + `repository` (mỗi entity một repo, commit trong method) |
-| `core/` | `config` (pydantic-settings), `llm` (AsyncOpenAI → local endpoint, retry/backoff + `LLM_GATE` + JSON helper), `queue` (async queue + retry/dead-letter, T58–T59), `ratelimit` (`RateGate`, T60), `alert` (`ALERT_WEBHOOK_URL`, T69) |
+| `core/` | `config` (pydantic-settings), `llm` (AsyncOpenAI → local endpoint, retry/backoff + `LLM_GATE` + JSON helper), `queue` (async queue + retry/dead-letter, T58–T59), `ratelimit` (`RateGate`, T60), `alert` (`ALERT_WEBHOOK_URL`, T69), `mailer` (SMTP stdlib + template email, EPIC 14) |
 
 ## 3. Trạng thái các EPIC
 
@@ -68,6 +72,7 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 | 11 | Deployment & ops (T65–T69) | ✅ Xong (compose full-stack, fail-fast DATABASE_URL, /health, README, alert tùy chọn) |
 | 12 | Web local chat (thay EPIC 03/08) | ✅ Xong (POST /chat + SSE + history, xóa 3 kênh + Caddy) |
 | 13 | Local LLM — Qwen2.5-7B-Instruct (thay Gemini) | ✅ Xong (T78–T85: AsyncOpenAI + Ollama/LM Studio, 190 tests) |
+| 14 | Email nhắc nhở (outbox + cài đặt người dùng) | 🚧 Đang làm (T86–T96) |
 
 ## 4. Quy ước kỹ thuật (bắt buộc khi sửa code)
 
@@ -95,6 +100,7 @@ heartbeat `: ping` 25s. Không tab nào mở → tin mất nhưng đã lưu DB (
 
 ```bash
 # .env cần: LLM_BASE_URL + LLM_MODEL (Ollama/LM Studio phải chạy) (+ DATABASE_URL nếu host-run)
+# Email nhắc nhở (tuỳ chọn): SMTP_HOST/USER/PASSWORD — để trống SMTP_HOST = tắt email
 docker compose up -d --build   # app + Postgres; compose tự override DATABASE_URL → host `db`
 uvicorn app.main:app --reload   # host-run (cần Postgres local)
 curl localhost:8000/health      # 200 {status,db,queue,errors} / 503 degraded
