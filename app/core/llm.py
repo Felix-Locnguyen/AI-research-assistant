@@ -158,7 +158,9 @@ async def generate(
     """Gọi LLM 1 lượt. response_schema → response_format json_object (mất thì vẫn
     parse được nhờ prompt "CHỈ JSON" + loads_json). Retry: timeout/refused/5xx."""
     messages = _build_messages(system_prompt, contents)
-    base_kwargs: dict = {"model": settings.llm_model, "messages": messages}
+    # temperature thấp: Qwen2.5-7B chọn tool ổn định hơn nhiều ở ~0.2 (fix "quên gọi research")
+    # và JSON mode bền hơn — creativity của trợ lý không cần temp cao.
+    base_kwargs: dict = {"model": settings.llm_model, "messages": messages, "temperature": 0.2}
     if tools:
         base_kwargs["tools"] = tools
 

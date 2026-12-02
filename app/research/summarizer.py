@@ -41,7 +41,7 @@ async def summarize(articles: list[FetchedArticle], question: str) -> dict[int, 
     contents = [
         {
             "role": "user",
-            "parts": [{"text": f"Câu hỏi của người dùng: {question}\n\nCác bài viết:\n\n" + "\n\n".join(blocks)}],
+            "content": f"Câu hỏi của người dùng: {question}\n\nCác bài viết:\n\n" + "\n\n".join(blocks),
         }
     ]
 
@@ -53,7 +53,11 @@ async def summarize(articles: list[FetchedArticle], question: str) -> dict[int, 
         return {}
 
     result: dict[int, str] = {}
+    if not isinstance(items, list):
+        return result
     for item in items:
+        if not isinstance(item, dict):            # model thỉnh thoảng trả chuỗi thay object
+            continue
         if not item.get("relevant", True):
             continue
         index = item.get("index")

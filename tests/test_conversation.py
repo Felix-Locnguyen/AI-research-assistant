@@ -159,7 +159,7 @@ def _gen_response(function_calls=None, text=None, content=None):
 def test_reply_plain_text_no_tools(monkeypatch):
     resp = _gen_response(text="trả lời cuối")
     monkeypatch.setattr(handler.llm, "generate", AsyncMock(return_value=resp))
-    out = asyncio.run(handler._reply("sys", [{"role": "user", "parts": [{"text": "hi"}]}], 1, MagicMock()))
+    out, _ = asyncio.run(handler._reply("sys", [{"role": "user", "content": "hi"}], 1, MagicMock()))
     assert out == "trả lời cuối"
 
 
@@ -171,7 +171,7 @@ def test_reply_tool_loop_then_text(monkeypatch):
     exec_mock = AsyncMock(return_value="ok")
     monkeypatch.setattr(handler.tools, "execute", exec_mock)
 
-    out = asyncio.run(handler._reply("sys", [{"role": "user", "parts": [{"text": "hi"}]}], 1, MagicMock()))
+    out, _ = asyncio.run(handler._reply("sys", [{"role": "user", "content": "hi"}], 1, MagicMock()))
     assert out == "Đã lưu city."
     exec_mock.assert_awaited_once()
 
@@ -182,8 +182,39 @@ def test_reply_max_rounds_fallback(monkeypatch):
     monkeypatch.setattr(handler.llm, "generate", AsyncMock(return_value=always_call))
     monkeypatch.setattr(handler.tools, "execute", AsyncMock(return_value="danh sách"))
 
-    out = asyncio.run(handler._reply("sys", [{"role": "user", "parts": [{"text": "hi"}]}], 1, MagicMock()))
+    out, _ = asyncio.run(handler._reply("sys", [{"role": "user", "content": "hi"}], 1, MagicMock()))
     assert out == "Xin lỗi, mình chưa xử lý được yêu cầu lần này."
+
+
+# ═══════════════════ pure: F4 guard chống từ chối tra cứu ═══════════════════
+
+def test_needs_research_retry_refusal_with_hint():
+    reply = "Xin lỗi, tôi không thể truy cập dữ liệu thời gian thực để lấy giá."
+    # refusal → retry kể cả khi lượt trước có gọi tool
+    assert handler._needs_research_retry("giá bitcoin hôm nay", reply, True) is True
+    assert handler._needs_research_retry("giá bitcoin hôm nay", reply, False) is True
+
+
+def test_needs_research_retry_refusal_without_realtime_hint():
+    reply = "Tôi không thể truy cập dữ liệu thời gian thực."
+    assert handler._needs_research_retry("kể mình một câu chuyện cười đi", reply, False) is False
+
+
+def test_needs_research_retry_normal_answer():
+    # câu realtime + ĐÃ research → trả lời bình thường, không retry
+    assert handler._needs_research_retry("giá bitcoin hôm nay", "Giá BTC khoảng 95.000 USD.", True) is False
+    # câu realtime + CHƯA research (trả lời từ trí nhớ) → retry với nudge
+    assert handler._needs_research_retry(
+        "giá bitcoin hôm nay", "Bạn xem trên CoinMarketCap nhé.", False,
+    ) is True
+    # không phải câu data → không bao giờ retry dù chưa research
+    assert handler._needs_research_retry("kể chuyện cười đi", "Hehe.", False) is False
+
+
+def test_is_refusal_variants():
+    assert handler._is_refusal("Tôi không có khả năng truy cập Internet.") is True
+    assert handler._is_refusal("Bạn cần tự kiểm tra dữ liệu thời gian thực.") is True
+    assert handler._is_refusal("Giá bitcoin hôm nay khoảng 95.000 USD.") is False
 
 
 # ═══════════════════ [db] handle_message ═══════════════════
@@ -212,6 +243,104 @@ def test_handle_message_persists_and_replies(db_run, monkeypatch):
         assert [m.role for m in messages] == ["user", "assistant"]
         assert [m.content for m in messages] == ["xin chào bạn", "Xin chào!"]
         spawn.assert_called_once()
+
+    db_run(scenario)
+
+
+@pytest.mark.db
+def test_handle_message_direct_research_after_refusal(db_run, monkeypatch):
+    """Reply từ chối + CHƯA research → handler tự chạy pipeline, đưa kết quả vào nudge (F4-B)."""
+    refusal = _gen_response(text="Xin lỗi, tôi không thể truy cập dữ liệu thời gian thực để lấy giá bitcoin.")
+    good = _gen_response(text="Giá bitcoin hôm nay khoảng 95.000 USD.")
+    mock = AsyncMock(side_effect=[refusal, good])
+    monkeypatch.setattr(handler.llm, "generate", mock)
+    monkeypatch.setattr(handler.extractor, "spawn", MagicMock())
+    outcome = SimpleNamespace(formatted="## Kết quả nghiên cứu\n\nBTC: 95.000 USD", articles=[])
+    run_res = AsyncMock(return_value=outcome)
+    monkeypatch.setattr(handler, "run_research", run_res)
+
+    async def scenario(session):
+        message = SimpleNamespace(channel="web", user_id="u1", username="t", text="giá bitcoin hôm nay")
+        reply = await handler.handle_message(message, session)
+        assert reply == "Giá bitcoin hôm nay khoảng 95.000 USD."
+        assert mock.await_count == 2          # 1 lượt trả lời + 1 lượt trả lời từ kết quả
+        run_res.assert_awaited_once()
+        assert run_res.await_args.args[0] == "giá bitcoin hôm nay"
+        # kết quả research được đưa vào message nudge của lượt 2
+        nudged_contents = mock.await_args_list[1].args[1]
+        assert "95.000 USD" in nudged_contents[-1]["content"]
+
+    db_run(scenario)
+
+
+@pytest.mark.db
+def test_handle_message_nudge_from_context_when_refusal_after_research(db_run, monkeypatch):
+    """ĐÃ research nhưng vẫn từ chối → nudge trả lời từ tool context, KHÔNG chạy lại pipeline (F4-A)."""
+    call = SimpleNamespace(name="research", args={"topic": "giá bitcoin"})
+    refusal = _gen_response(text="Tôi không thể truy cập dữ liệu thời gian thực.")
+    good = _gen_response(text="Giá BTC khoảng 95.000 USD.")
+    mock = AsyncMock(side_effect=[
+        _gen_response(function_calls=[call]),   # lượt 1: model TỰ gọi research
+        refusal,                                # lượt 2: vẫn từ chối dù có kết quả
+        good,                                   # retry: trả lời từ context
+    ])
+    monkeypatch.setattr(handler.llm, "generate", mock)
+    monkeypatch.setattr(handler.tools, "execute", AsyncMock(return_value="kết quả research"))
+    monkeypatch.setattr(handler.extractor, "spawn", MagicMock())
+    run_res = AsyncMock()
+    monkeypatch.setattr(handler, "run_research", run_res)
+
+    async def scenario(session):
+        message = SimpleNamespace(channel="web", user_id="u1", username="t", text="giá bitcoin hôm nay")
+        reply = await handler.handle_message(message, session)
+        assert reply == "Giá BTC khoảng 95.000 USD."
+        assert mock.await_count == 3
+        run_res.assert_not_awaited()           # đã research rồi → không chạy lại
+        nudged_contents = mock.await_args_list[2].args[1]
+        assert nudged_contents[-1]["content"] == handler.ANSWER_FROM_CONTEXT_NUDGE
+
+    db_run(scenario)
+
+
+@pytest.mark.db
+def test_handle_message_no_retry_when_research_called(db_run, monkeypatch):
+    """Câu realtime nhưng lượt đã GỌI research → không retry (await_count=2 = tool loop)."""
+    call = SimpleNamespace(name="research", args={"topic": "giá bitcoin hôm nay"})
+    mock = AsyncMock(side_effect=[
+        _gen_response(function_calls=[call]),
+        _gen_response(text="Giá BTC khoảng 95.000 USD."),
+    ])
+    monkeypatch.setattr(handler.llm, "generate", mock)
+    monkeypatch.setattr(handler.tools, "execute", AsyncMock(return_value="kết quả research"))
+    monkeypatch.setattr(handler.extractor, "spawn", MagicMock())
+
+    async def scenario(session):
+        message = SimpleNamespace(channel="web", user_id="u1", username="t", text="giá bitcoin hôm nay")
+        reply = await handler.handle_message(message, session)
+        assert reply == "Giá BTC khoảng 95.000 USD."
+        assert mock.await_count == 2          # 2 vòng generate của tool loop, KHÔNG retry
+
+    db_run(scenario)
+
+
+@pytest.mark.db
+def test_handle_message_retries_lazy_answer_without_research(db_run, monkeypatch):
+    """Reply từ trí nhớ (không từ chối, KHÔNG research) + câu realtime → tự chạy research (F4-B)."""
+    lazy = _gen_response(text="Bạn có thể xem giá trên CoinMarketCap.")
+    good = _gen_response(text="Giá BTC hôm nay khoảng 95.000 USD.")
+    mock = AsyncMock(side_effect=[lazy, good])
+    monkeypatch.setattr(handler.llm, "generate", mock)
+    monkeypatch.setattr(handler.extractor, "spawn", MagicMock())
+    outcome = SimpleNamespace(formatted="## Kết quả\n\nBTC: 95.000 USD", articles=[])
+    run_res = AsyncMock(return_value=outcome)
+    monkeypatch.setattr(handler, "run_research", run_res)
+
+    async def scenario(session):
+        message = SimpleNamespace(channel="web", user_id="u1", username="t", text="giá bitcoin hôm nay")
+        reply = await handler.handle_message(message, session)
+        assert reply == "Giá BTC hôm nay khoảng 95.000 USD."
+        assert mock.await_count == 2          # 1 lượt lazy + 1 lượt trả lời từ kết quả
+        run_res.assert_awaited_once()
 
     db_run(scenario)
 

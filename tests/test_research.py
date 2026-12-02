@@ -234,3 +234,76 @@ def test_format_rows_markdown():
 
     out_none = research_agent._format("q", [(article, None)])
     assert "chưa có — xem link" in out_none
+
+
+def test_format_hits_fallback_snippets():
+    from app.agents import research as research_agent
+    from app.research.search import SearchHit
+
+    hits = [
+        SearchHit(title="$59,679.42 Bitcoin Price (BTC/USD)", url="https://binance.com/x",
+                  snippet="Bitcoin giao dịch quanh 59.679 USD."),
+        SearchHit(title="Giá BTC", url="https://cmc.com/x", snippet=""),
+    ]
+    out = research_agent._format_hits("giá bitcoin hôm nay", hits)
+    assert "### 1. $59,679.42 Bitcoin Price" in out
+    assert "- Link: https://binance.com/x" in out
+    assert "- Trích dẫn: Bitcoin giao dịch quanh 59.679 USD." in out
+    assert "### 2. Giá BTC" in out
+    assert "chặn tải nội dung đầy đủ" in out
+    # snippet rỗng → không có dòng "- Trích dẫn" ở mục 2
+    assert "- Trích dẫn" not in out.split("### 2.")[1]
+
+
+def test_run_research_fallback_snippets_when_fetch_empty(monkeypatch):
+    """Mọi trang chặn fetch (202/403) → vẫn trả kết quả từ snippet, không gọi summarizer."""
+    from app.agents import research as research_agent
+    from app.research.search import SearchHit
+
+    hits = [SearchHit(title="Giá BTC hôm nay", url="https://blocked.com/x",
+                      snippet="BTC giao dịch 95.000 USD")]
+    monkeypatch.setattr(research_agent, "generate_queries", AsyncMock(return_value=["q1"]))
+    monkeypatch.setattr(research_agent.search, "web_search", AsyncMock(return_value=hits))
+    monkeypatch.setattr(research_agent.research_filter, "filter_relevant", lambda hs, *a, **k: hs)
+    monkeypatch.setattr(research_agent, "_fetch_all", AsyncMock(return_value=[]))
+    summarize = AsyncMock(return_value={})
+    monkeypatch.setattr(research_agent.summarizer, "summarize", summarize)
+
+    outcome = asyncio.run(research_agent.run_research("giá bitcoin hôm nay", {}, 1, MagicMock()))
+    assert "### 1. Giá BTC hôm nay" in outcome.formatted
+    assert "95.000 USD" in outcome.formatted
+    assert "- Link: https://blocked.com/x" in outcome.formatted
+    assert outcome.articles == []
+    # summarize([]) return {} ngay (không gọi LLM) → rows rỗng → fallback snippet
+
+
+def test_run_research_fallback_snippets_when_summary_empty(monkeypatch):
+    """Fetch OK nhưng summarizer không thấy gì liên quan → rows rỗng → vẫn trả snippet."""
+    from app.agents import research as research_agent
+    from app.research.search import SearchHit
+
+    hits = [SearchHit(title="$95,000 Bitcoin Price (BTC/USD)", url="https://x.com/a",
+                      snippet="BTC giao dịch 95.000 USD")]
+    fetched = [SimpleNamespace(title="Tin tức bitcoin", url="https://news.com/a",
+                               source="news.com", published_at=None)]
+    monkeypatch.setattr(research_agent, "generate_queries", AsyncMock(return_value=["q1"]))
+    monkeypatch.setattr(research_agent.search, "web_search", AsyncMock(return_value=hits))
+    monkeypatch.setattr(research_agent.research_filter, "filter_relevant", lambda hs, *a, **k: hs)
+    monkeypatch.setattr(research_agent, "_fetch_all", AsyncMock(return_value=fetched))
+    monkeypatch.setattr(research_agent.summarizer, "summarize", AsyncMock(return_value={}))
+
+    outcome = asyncio.run(research_agent.run_research("giá bitcoin hôm nay", {}, 1, MagicMock()))
+    assert "### 1. $95,000 Bitcoin Price" in outcome.formatted
+    assert "95.000 USD" in outcome.formatted
+    assert outcome.articles == []
+
+
+def test_run_research_empty_hits_still_says_no_source(monkeypatch):
+    from app.agents import research as research_agent
+
+    monkeypatch.setattr(research_agent, "generate_queries", AsyncMock(return_value=["q1"]))
+    monkeypatch.setattr(research_agent.search, "web_search", AsyncMock(return_value=[]))
+    monkeypatch.setattr(research_agent, "_fetch_all", AsyncMock(return_value=[]))
+
+    outcome = asyncio.run(research_agent.run_research("câu hỏi", {}, 1, MagicMock()))
+    assert "chưa tìm được nguồn phù hợp" in outcome.formatted

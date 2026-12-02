@@ -150,9 +150,9 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
   app chỉ `127.0.0.1:8000` — web chat không auth), `DATABASE_URL` fail-fast khi trống,
   `/health` 200/503 + queue stats + error counter, README tiếng Việt,
   alert tùy chọn `ALERT_WEBHOOK_URL` (500 + dead-letter).
-- **Test:** 243 tests (EPIC 14 thêm `test_mailer`/`test_outbox`/`test_mail_routes` +53 test;
-  trước đó 190 với `test_llm` OpenAI client) — CI `.github/workflows/ci.yml`
-  (Python 3.12 + postgres:16 service, job docker-build).
+- **Test:** 255 tests (EPIC 14 thêm `test_mailer`/`test_outbox`/`test_mail_routes` +53 test;
+  +12 test guard research/fallback; trước đó 190 với `test_llm` OpenAI client) — CI
+  `.github/workflows/ci.yml` (Python 3.12 + postgres:16 service, job docker-build).
   Lưu ý: `LLM_GATE` trong `llm.py` từng bị mất trong commit `a709840` → đã khôi phục ở đầu EPIC 10.
 - **Queue (EPIC 09):** in-memory — mất job đang chờ khi restart (`POST /chat` đã trả 202 nên
   không redeliver; queue đầy → 503); 1 worker FIFO (giữ thứ tự hội thoại);
@@ -160,13 +160,24 @@ Queue (EPIC 09) + test (EPIC 10) kiểm chứng bằng unit test + curl — khô
 - **Bảo mật:** trang chat **không auth** — compose bind `127.0.0.1:8000` (local-only;
   muốn LAN phải tự đổi ports + chấp nhận rủi ro); `database_url` mặc định `""` + fail-fast —
   mọi secret chỉ nằm trong `.env` (không commit).
+- **Fix research/tool-call + format Gemini sót (2026-12-02):** Qwen2.5-7B hay "quên" gọi
+  `research` (baseline 8/10) → siết prompt `assistant.md` + mô tả tool + `temperature=0.2`
+  (30/30 lượt gọi). Lịch sử hội thoại đầy câu từ chối/bịa "đã gọi research" vẫn kéo model sai →
+  **guard handler deterministic (F4):** câu data realtime mà lượt trước KHÔNG gọi `research` →
+  handler **tự chạy pipeline** rồi đưa kết quả vào nudge (nhánh đã-research-nhưng-vẫn-từ-chối →
+  nudge trả lời từ tool context). Khi mọi trang giá chặn fetch (202/403/JS) → `run_research`
+  fallback sang snippet kết quả tìm kiếm (title thường chứa sẵn số liệu — live test trả
+  "$59,550.98" kèm link Binance). Sửa thêm 3 file còn format `parts` (Gemini) từ trước EPIC 13
+  → `content` (OpenAI): `extractor`, `generate_queries`, `summarizer` (input rỗng → query rác
+  "truy vấn 1/2/3" → search ra trang SQL; ký ức fail âm thầm) và prompt `research.md` —
+  Qwen copy y nguyên example mẫu `["truy vấn 1",...]` làm kết quả.
 - **Giới hạn đã biết:** lời nhắc chủ động chỉ hiện khi tab chat đang mở (SSE) — đóng tab thì
   không push (xem lại qua `/api/users/{id}/reminders`); email bù đắp khi đã cấu hình SMTP +
   bật cài đặt (outbox chờ gửi khi chưa cấu hình — không mất, không spam);
   LLM local phải chạy (Ollama/LM Studio)
   trước khi chat — server down → retry 3 lần rồi dead-letter; Qwen2.5-7B yếu hơn Gemini flash
   (tool-calling + JSON cần prompt chặt hơn).
-- **Kiểm chứng đã chạy:** 243 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
+- **Kiểm chứng đã chạy:** 255 tests green (toàn bộ db trên Postgres local, skip khi không có PG);
   curl `/chat` → 202 + SSE push; **e2e live PASS với Ollama + qwen2.5:7b** (2026-11-30) —
   retry/dead-letter cũng đã test thật khi server LLM tắt; email unit-test mock SMTP
   (live-test gửi mail thật chờ credentials).

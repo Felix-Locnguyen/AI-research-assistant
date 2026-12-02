@@ -61,7 +61,7 @@ AI-assistant/
 │       └── mailer.py           # SMTP stdlib + template email nhắc nhở (EPIC 14)
 │
 ├── prompts/                    # assistant / research / summarizer / memory-extractor (.md)
-├── tests/                      # 243 tests (pytest)
+├── tests/                      # 255 tests (pytest)
 ├── scripts/e2e_live.py         # e2e live với LLM local thật (ngoài CI)
 ├── .github/workflows/ci.yml    # CI: test + docker-build
 ├── pytest.ini

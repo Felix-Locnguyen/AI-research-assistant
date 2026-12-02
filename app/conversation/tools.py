@@ -81,7 +81,9 @@ MANAGE_MEMORY = [
 RESEARCH = [_tool(
     "research",
     "Tìm kiếm, lọc và tổng hợp thông tin trên Internet về một chủ đề. "
-    "Dùng khi người dùng muốn tìm hiểu, so sánh hoặc cập nhật tin tức về chủ đề nào đó.",
+    "Dùng khi người dùng muốn tìm hiểu, so sánh hoặc cập nhật tin tức về chủ đề nào đó, "
+    "và cho MỌI câu hỏi cần dữ liệu mới theo thời gian — ví dụ: giá bitcoin hôm nay, tỷ giá, "
+    "thời tiết, tin nóng mới nhất, kết quả thể thao.",
     {
         "type": "object",
         "properties": {

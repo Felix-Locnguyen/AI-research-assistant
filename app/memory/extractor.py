@@ -49,7 +49,7 @@ async def extract(user_id: int, user_text: str, assistant_text: str) -> None:
     contents = [
         {
             "role": "user",
-            "parts": [{"text": f"Người dùng: {user_text}\n\nTrợ lý: {assistant_text}"}],
+            "content": f"Người dùng: {user_text}\n\nTrợ lý: {assistant_text}",
         }
     ]
     response = await llm.generate(_load_prompt(), contents, response_schema=RESPONSE_SCHEMA)
@@ -58,13 +58,17 @@ async def extract(user_id: int, user_text: str, assistant_text: str) -> None:
     except json.JSONDecodeError:
         logger.warning("Extractor trả về JSON không hợp lệ: %r", response.text)
         return
-    if not items:
+    if not isinstance(items, list) or not items:
         return
 
     async with SessionLocal() as session:
         manager = MemoryManager(session)
         for item in items:
+            if not isinstance(item, dict):        # model thỉnh thoảng trả chuỗi thay object
+                continue
             content = item.get("content", "")
+            if not isinstance(content, str) or not content.strip():
+                continue
             days = item.get("expires_in_days")
             expires_at = (
                 datetime.now(UTC).replace(tzinfo=None) + timedelta(days=int(days))

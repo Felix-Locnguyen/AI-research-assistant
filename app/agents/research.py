@@ -32,7 +32,7 @@ class ResearchOutcome:
 async def generate_queries(question: str, preferences: dict[str, str]) -> list[str]:
     """Tạo 2–3 truy vấn tìm kiếm từ câu hỏi + sở thích (T40)."""
     prefs = "; ".join(f"{key}: {value}" for key, value in preferences.items()) or "(không có)"
-    contents = [{"role": "user", "parts": [{"text": f"Câu hỏi: {question}\nSở thích người dùng: {prefs}"}]}]
+    contents = [{"role": "user", "content": f"Câu hỏi: {question}\nSở thích người dùng: {prefs}"}]
     try:
         response = await llm.generate(PROMPT_FILE.read_text(encoding="utf-8"), contents, response_schema=QUERY_SCHEMA)
         queries = [str(q).strip() for q in llm.loads_json(response.text or "[]") if str(q).strip()]
@@ -51,6 +51,26 @@ async def _fetch_all(urls: list[str]) -> list[collector.FetchedArticle]:
 
     results = await asyncio.gather(*(fetch(url) for url in urls))
     return [article for article in results if article is not None]
+
+
+def _format_hits(question: str, hits: list[search.SearchHit]) -> str:
+    """Fallback khi mọi trang chặn tải (bot-check 202/403/JS): dùng snippet tìm kiếm.
+
+    Title/snippet kết quả thường đã chứa sẵn số liệu (VD giá: "$59,679.42 Bitcoin...").
+    """
+    lines = [
+        f"## Kết quả nghiên cứu: {question}",
+        "",
+        "_Một số trang chặn tải nội dung đầy đủ — dưới đây là trích dẫn từ kết quả tìm kiếm:_",
+        "",
+    ]
+    for position, hit in enumerate(hits, start=1):
+        lines.append(f"### {position}. {hit.title}")
+        lines.append(f"- Link: {hit.url}")
+        if hit.snippet:
+            lines.append(f"- Trích dẫn: {hit.snippet}")
+        lines.append("")
+    return "\n".join(lines).strip()
 
 
 def _format(question: str, rows: list[tuple[Article, str | None]]) -> str:  # T47
@@ -113,5 +133,11 @@ async def run_research(
         if summary and not article.summary:
             await article_repo.set_summary(article.id, summary)
         rows.append((article, summary))
+
+    if not rows and hits:
+        # Mọi trang chặn tải (bot-check/403/JS) HOẶC tóm tắt không có gì liên quan →
+        # vẫn trả kết quả từ snippet: title/snippet thường đã chứa số liệu (giá...).
+        logger.info("Không có tóm tắt nào — fallback dùng snippet (%s kết quả)", len(hits))
+        return ResearchOutcome(formatted=_format_hits(question, hits), articles=[])
 
     return ResearchOutcome(formatted=_format(question, rows), articles=[article for article, _ in rows])
